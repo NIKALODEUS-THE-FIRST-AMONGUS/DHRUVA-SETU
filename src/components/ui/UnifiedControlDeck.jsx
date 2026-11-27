@@ -1,349 +1,378 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { m, AnimatePresence } from 'framer-motion';
 import {
-  Anchor, Waves, Eye, Camera, Layers, Box, Cpu,
-  Radio, ChevronUp, ChevronDown, ChevronLeft, ChevronRight,
-  Lock, Unlock
+  Waves, Eye, Layers, Box, Cpu, Radio, ChevronLeft, ChevronRight, ChevronUp,
+  Crosshair, ArrowDownToLine, PackageOpen, CircleDot
 } from 'lucide-react';
 import { CONFIG } from '../../constants/config';
+import { surfaceLayer } from '../../constants/surfaceLayer';
+import { useLayout } from './useLayout';
+import { press, GLIDE, QUICK, Sheet } from './motion';
 
-// 8 mission perspectives grouped under 3 headers: SURFACE, SUBSEA, BIOLOGGER
-export const CAMERA_GROUPS = [
-  {
-    title: 'SURFACE',
-    cams: [
-      { id: 'wide', num: 1, label: 'Panoramic Vista', fullName: 'Panoramic Vista', icon: Layers },
-      { id: 'buoy', num: 2, label: 'Spar Buoy', fullName: 'Spar Buoy', icon: Anchor },
-      { id: 'electronics_a', num: 3, label: 'Antenna & Solar Mast', fullName: 'Antenna & Solar Mast', icon: Radio },
-      { id: 'electronics', num: 4, label: 'Avionics Bay & Battery Rack', fullName: 'Avionics Bay & Battery Rack', icon: Cpu }
-    ]
-  },
-  {
-    title: 'SUBSEA',
-    cams: [
-      { id: 'electronics_c', num: 5, label: 'Winch & Keel', fullName: 'Subsea Winch & Keel Mechanism', icon: Box },
-      { id: 'ctd', num: 6, label: 'CTD Profiler', fullName: 'CTD Profiler', icon: Waves },
-      { id: 'anchor', num: 8, label: 'Benthic Anchor', fullName: 'Benthic Anchor', icon: Anchor }
-    ]
-  },
-  {
-    title: 'BIOLOGGER',
-    cams: [
-      { id: 'seal', num: 7, label: 'Seal Pod (4x)', fullName: 'Seal Pod (4x)', icon: Eye }
-    ]
-  }
-];
-
-// Flat 8-cam navigation list in strict order 1-8
+// The seven views, in the order of their keys.
 export const ALL_CAMS = [
-  { id: 'wide', num: 1, label: 'Panoramic Vista', fullName: 'Panoramic Vista', icon: Layers, group: 'SURFACE' },
-  { id: 'buoy', num: 2, label: 'Spar Buoy', fullName: 'Spar Buoy', icon: Anchor, group: 'SURFACE' },
-  { id: 'electronics_a', num: 3, label: 'Antenna & Solar Mast', fullName: 'Antenna & Solar Mast', icon: Radio, group: 'SURFACE' },
-  { id: 'electronics', num: 4, label: 'Avionics Bay & Battery Rack', fullName: 'Avionics Bay & Battery Rack', icon: Cpu, group: 'SURFACE' },
-  { id: 'electronics_c', num: 5, label: 'Winch & Keel', fullName: 'Subsea Winch & Keel Mechanism', icon: Box, group: 'SUBSEA' },
-  { id: 'ctd', num: 6, label: 'CTD Profiler', fullName: 'CTD Profiler', icon: Waves, group: 'SUBSEA' },
-  { id: 'seal', num: 7, label: 'Seal Pod (4x)', fullName: 'Seal Pod (4x)', icon: Eye, group: 'BIOLOGGER' },
-  { id: 'anchor', num: 8, label: 'Benthic Anchor', fullName: 'Benthic Anchor', icon: Anchor, group: 'SUBSEA' }
+  { id: 'wide', num: 1, label: 'Wide', fullName: 'The buoy in its sea', icon: Layers },
+  { id: 'buoy', num: 2, label: 'Buoy', fullName: 'Hull DHRUVA-H2.3 afloat', icon: CircleDot },
+  { id: 'lid', num: 3, label: 'Lid', fullName: 'The lid, from above', icon: Radio },
+  { id: 'electronics', num: 4, label: 'Electronics', fullName: 'On the bench: lid off, the carrier board lifted out', icon: Cpu },
+  { id: 'keel', num: 5, label: 'Keel', fullName: 'Under water: keel can, cradle tube and ring keel', icon: Box },
+  { id: 'ctd', num: 6, label: 'Pod', fullName: 'The profiling pod on its line', icon: Waves },
+  { id: 'seal', num: 7, label: 'Seals', fullName: 'Weddell seals, and the idea of a tag', icon: Eye },
 ];
 
+const POD_WORDS = {
+  stowed: 'stowed',
+  measuring: 'measuring',
+  down: 'going down',
+  dwell: 'at 10 m',
+  up: 'coming up',
+  moving: 'moving',
+};
+
+/** What the pod is doing and what its probes read (all simulated). It changes many times a second. */
+const DeckReadouts = React.memo(function DeckReadouts({ lineOut, podState, season, sealUp }) {
+  const probesOut = lineOut > 0.05;
+  const probeDepth = lineOut + CONFIG.STOWED_PROBE_DEPTH_M;
+  const water = surfaceLayer(season, probeDepth);
+  const isCasting = podState === 'down' || podState === 'dwell' || podState === 'up';
+  return (
+    <div className="deck-readouts" aria-label="Readouts, simulated">
+      <div className={`deck-readout ${isCasting ? 'is-active' : ''}`} title="Where the pod is: stowed in its tube, measuring just under the hull, or on a cast (simulated)">
+        <span className="deck-readout-label">Pod</span>
+        <span className="deck-readout-value deck-readout-text">{POD_WORDS[podState] || podState}</span>
+      </div>
+      <div className="deck-readout" title="Line off the drum, counted from the pod stowed in its tube (simulated)">
+        <span className="deck-readout-label">Line out</span>
+        <span className="deck-readout-value">
+          {lineOut < 1 ? lineOut.toFixed(2) : lineOut.toFixed(1)}
+          <span className="deck-unit">m</span>
+        </span>
+      </div>
+      <div
+        className="deck-readout"
+        title={probesOut
+          ? `Water at the probes, ${probeDepth.toFixed(1)} m down: ${water.temperature.toFixed(2)} °C, salinity ${water.salinity.toFixed(1)} (simulated)`
+          : 'The pod is in its dry tube: its probes are not in the water'}
+      >
+        <span className="deck-readout-label">Water</span>
+        <span className="deck-readout-value">
+          {probesOut ? water.temperature.toFixed(1) : '–'}
+          <span className="deck-unit">°C</span>
+        </span>
+      </div>
+      <div className={`deck-readout ${sealUp ? 'is-active' : ''}`} title="An idea of the entry: a tag could reach the buoy only while its seal is at the surface (simulated)">
+        <span className="deck-readout-label">Seal tag</span>
+        <span className="deck-readout-value deck-readout-text">{sealUp ? 'at the surface' : 'under water'}</span>
+      </div>
+    </div>
+  );
+});
+
+/** The seven views: all on the strip where there is room, behind one button where there is not. */
+const DeckViews = React.memo(function DeckViews({ activeId, folded, sheetOpen, onSelect, onStep, onToggleSheet }) {
+  const activeCam = ALL_CAMS.find((cam) => cam.id === activeId) || ALL_CAMS[0];
+  const ActiveIcon = activeCam.icon;
+  return (
+    <nav className="deck-cams" aria-label="Views">
+      <m.button {...press} type="button" className="deck-step" onClick={() => onStep(-1)} title="Previous view ( [ )" aria-label="Previous view">
+        <ChevronLeft size={16} aria-hidden="true" />
+      </m.button>
+
+      {folded ? (
+        <m.button
+          {...press}
+          type="button"
+          className="deck-current"
+          onClick={onToggleSheet}
+          aria-expanded={sheetOpen}
+          aria-label={`View ${activeCam.num}, ${activeCam.label}. All views`}
+          title={`${activeCam.fullName}. Press for all views.`}
+        >
+          <ActiveIcon size={16} aria-hidden="true" />
+          <span className="deck-key">{activeCam.num}</span>
+          <span className="deck-cam-name">{activeCam.label}</span>
+          <ChevronUp size={15} className={`deck-current-chevron ${sheetOpen ? 'is-open' : ''}`} aria-hidden="true" />
+        </m.button>
+      ) : (
+        <div className="deck-strip">
+          {ALL_CAMS.map((cam) => (
+            <button
+              key={cam.id}
+              type="button"
+              className={`deck-cam ${cam.id === activeCam.id ? 'is-current' : ''}`}
+              aria-current={cam.id === activeCam.id ? 'true' : undefined}
+              onClick={() => onSelect(cam.id)}
+              title={`${cam.fullName} (key ${cam.num})`}
+            >
+              {cam.id === activeCam.id && <m.span layoutId="deck-cam-mark" className="deck-cam-mark" transition={GLIDE} />}
+              <span className="deck-key">{cam.num}</span>
+              <span className="deck-cam-name">{cam.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <m.button {...press} type="button" className="deck-step" onClick={() => onStep(1)} title="Next view ( ] )" aria-label="Next view">
+        <ChevronRight size={16} aria-hidden="true" />
+      </m.button>
+    </nav>
+  );
+});
+
+/**
+ * Cast the pod, open the hull, keep the camera on the pod. Where there is room for the symbol only,
+ * the word is still the name of the button; the long explanation is its tip.
+ */
+const DeckActions = React.memo(function DeckActions({ castAllowed, isCasting, castTitle, explodedView, isFollowingCTD, onCast, onToggleHull, onToggleFollow }) {
+  const castWord = !castAllowed ? 'No cast' : isCasting ? 'Casting' : 'Cast';
+  const hullWord = explodedView ? 'Hull open' : 'Open hull';
+  const followWord = isFollowingCTD ? 'Following' : 'Follow pod';
+  return (
+    <div className="deck-actions">
+      <m.button
+        {...press}
+        type="button"
+        className={`deck-action ${isCasting ? 'is-on' : ''}`}
+        aria-label={castWord}
+        aria-pressed={isCasting}
+        aria-disabled={!castAllowed}
+        disabled={!castAllowed || isCasting}
+        onClick={onCast}
+        title={castTitle}
+      >
+        <ArrowDownToLine size={16} aria-hidden="true" />
+        <m.span key={castWord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={QUICK}>
+          {castWord}
+        </m.span>
+      </m.button>
+      <m.button
+        {...press}
+        type="button"
+        className={`deck-action ${explodedView ? 'is-on' : ''}`}
+        aria-label={hullWord}
+        aria-pressed={explodedView}
+        onClick={onToggleHull}
+        title={explodedView ? 'Close the hull' : 'Lift the lid, the hood of the winch and the deck out of the hull'}
+      >
+        <PackageOpen size={16} aria-hidden="true" />
+        <m.span key={hullWord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={QUICK}>
+          {hullWord}
+        </m.span>
+      </m.button>
+      <m.button
+        {...press}
+        type="button"
+        className={`deck-action ${isFollowingCTD ? 'is-on' : ''}`}
+        aria-label={followWord}
+        aria-pressed={isFollowingCTD}
+        onClick={onToggleFollow}
+        title={isFollowingCTD ? 'The camera stays on the pod. Press L to let go.' : 'Keep the camera on the pod ( L )'}
+      >
+        <Crosshair size={16} aria-hidden="true" />
+        <m.span key={followWord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={QUICK}>
+          {followWord}
+        </m.span>
+      </m.button>
+    </div>
+  );
+});
+
+/**
+ * The strip along the bottom: what the pod is doing, where the camera stands, what can be done.
+ *
+ *   desk    one row: readouts, the seven views, the three actions (keys 1 to 7, [ and ], L)
+ *   tablet  two rows: readouts and actions above, the seven views with their names below
+ *   phone   two rows: readouts above; below, one button for the views and the three actions
+ *   short   one row, the views behind one button
+ *
+ * The strip leaves the screen for the slide show, and (`away`) while a panel has come up over its place.
+ */
 export default function UnifiedControlDeck({
-  currentDepth,
-  activeRegion,
+  lineOut = 0,
+  podState = 'stowed',
+  season = 'summer',
+  sceneInfo = null,
+  onCast,
   cameraPreset,
   onChangeCamera,
   sealBreachData,
   isFollowingCTD,
   onDisengageCTD,
   onEngageCTD,
-  isMinimizedProp,
-  onToggleMinimize,
-  isTourRunning = false
+  explodedView = false,
+  onToggleExploded,
+  isTourRunning = false,
+  away = false
 }) {
-  const [internalMinimized, setInternalMinimized] = useState(true);
-  const isMinimized = isTourRunning ? true : (isMinimizedProp !== undefined ? isMinimizedProp : internalMinimized);
+  const { layout } = useLayout();
+  const folded = layout === 'phone' || layout === 'short';
+  const [sheetOpen, setSheetOpen] = useState(false);
 
-  const setIsMinimized = (val) => {
-    const nextVal = typeof val === 'function' ? val(isMinimized) : val;
-    if (onToggleMinimize) onToggleMinimize(nextVal);
-    setInternalMinimized(nextVal);
-  };
+  const isCasting = podState === 'down' || podState === 'dwell' || podState === 'up';
+  const castAllowed = sceneInfo ? sceneInfo.castAllowed : true;
 
-  const collapseTimerRef = useRef(null);
-
-  // Hydrographic values (read-only telemetry calculation without modification)
-  const hydro = activeRegion?.hydrography || {
-    haloclineDepth: CONFIG.HALOCLINE_DEPTH_M,
-    surfaceTemp: CONFIG.HALOCLINE_T_SURF,
-    deepTemp: CONFIG.HALOCLINE_T_DEEP,
-    transitionWidth: 12.0
-  };
-
-  const sigmoid = (z, center, width) => 1.0 / (1.0 + Math.exp(-(z - center) / width));
-  const tFactor = sigmoid(currentDepth, hydro.haloclineDepth, hydro.transitionWidth || 12.0);
-  const currentTemp = hydro.surfaceTemp + tFactor * (hydro.deepTemp - hydro.surfaceTemp);
-
-  // Active camera index mapping
-  const currentCamIdx = Math.max(
+  const currentIndex = Math.max(
     0,
     ALL_CAMS.findIndex(
-      (c) =>
-        c.id === cameraPreset ||
-        (c.id === 'electronics' && cameraPreset === 'electronics_b')
+      (cam) =>
+        cam.id === cameraPreset ||
+        (cam.id === 'electronics' && (cameraPreset === 'electronics_b' || cameraPreset === 'exploded')) ||
+        (cam.id === 'lid' && (cameraPreset === 'electronics_a' || cameraPreset === 'opened')) ||
+        (cam.id === 'keel' && cameraPreset === 'electronics_c')
     )
   );
-  const activeCam = ALL_CAMS[currentCamIdx] || ALL_CAMS[0];
+  const activeCam = ALL_CAMS[currentIndex];
 
-  const handleSelectCam = (camId, e) => {
-    onChangeCamera(camId);
-    if (camId === 'ctd' && onEngageCTD) onEngageCTD();
+  // The newest of everything the handlers need, so that the handlers themselves never change and
+  // the views and the actions are not drawn again each time the line moves.
+  const latest = useRef({});
+  latest.current = { currentIndex, isFollowingCTD, explodedView, onChangeCamera, onEngageCTD, onDisengageCTD, onToggleExploded, onCast };
 
-    // Requirement 4: Auto-collapse after ~600ms unless Shift is held
-    if (!e?.shiftKey) {
-      if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
-      collapseTimerRef.current = setTimeout(() => {
-        setIsMinimized(true);
-      }, 600);
+  const selectCam = useCallback((camId) => {
+    const now = latest.current;
+    now.onChangeCamera(camId);
+    if (camId === 'ctd' && now.onEngageCTD) now.onEngageCTD();
+    setSheetOpen(false);
+  }, []);
+  const step = useCallback((direction) => {
+    selectCam(ALL_CAMS[(latest.current.currentIndex + direction + ALL_CAMS.length) % ALL_CAMS.length].id);
+  }, [selectCam]);
+  const toggleFollow = useCallback(() => {
+    const now = latest.current;
+    if (now.isFollowingCTD) {
+      if (now.onDisengageCTD) now.onDisengageCTD();
+    } else if (now.onEngageCTD) {
+      now.onEngageCTD();
     }
-  };
+  }, []);
+  const toggleHull = useCallback(() => {
+    const now = latest.current;
+    if (now.onToggleExploded) now.onToggleExploded(!now.explodedView);
+  }, []);
+  const cast = useCallback(() => {
+    latest.current.onCast();
+    selectCam('ctd');
+  }, [selectCam]);
+  const toggleSheet = useCallback(() => setSheetOpen((open) => !open), []);
 
-  const handlePrevCamera = (e) => {
-    if (e) e.stopPropagation();
-    const prevIdx = (currentCamIdx - 1 + ALL_CAMS.length) % ALL_CAMS.length;
-    const target = ALL_CAMS[prevIdx];
-    handleSelectCam(target.id, e);
-  };
-
-  const handleNextCamera = (e) => {
-    if (e) e.stopPropagation();
-    const nextIdx = (currentCamIdx + 1) % ALL_CAMS.length;
-    const target = ALL_CAMS[nextIdx];
-    handleSelectCam(target.id, e);
-  };
-
-  const handleToggleLock = (e) => {
-    if (e) e.stopPropagation();
-    if (isFollowingCTD) {
-      if (onDisengageCTD) onDisengageCTD();
-    } else {
-      if (onEngageCTD) onEngageCTD();
-    }
-  };
-
-  // Requirement 5: Keyboard shortcuts: 1-8 jump, [ and ] step, L toggles lock, Esc collapses
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (
-        ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName) ||
-        e.target?.isContentEditable
-      ) {
-        return;
-      }
-
-      // Keys 1-8 jump to camera
-      const num = parseInt(e.key, 10);
-      if (!isNaN(num) && num >= 1 && num <= 8) {
-        const targetCam = ALL_CAMS[num - 1];
-        if (targetCam) {
-          e.preventDefault();
-          handleSelectCam(targetCam.id, e);
-        }
-        return;
-      }
-
-      // [ and ] step prev/next
-      if (e.key === '[') {
-        e.preventDefault();
-        handlePrevCamera(e);
-        return;
-      }
-      if (e.key === ']') {
-        e.preventDefault();
-        handleNextCamera(e);
-        return;
-      }
-
-      // L toggles lock camera
-      if (e.key === 'l' || e.key === 'L') {
-        e.preventDefault();
-        handleToggleLock(e);
-        return;
-      }
-
-      // Esc collapses deck
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setIsMinimized(true);
-        return;
+    const onKeyDown = (event) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) || event.target?.isContentEditable) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // Keys 1 to 7 are handled by the application; this strip adds the brackets and L.
+      if (event.key === '[') {
+        event.preventDefault();
+        step(-1);
+      } else if (event.key === ']') {
+        event.preventDefault();
+        step(1);
+      } else if (event.key === 'l' || event.key === 'L') {
+        event.preventDefault();
+        toggleFollow();
+      } else if (event.key === 'Escape') {
+        setSheetOpen(false);
       }
     };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [step, toggleFollow]);
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
-    };
-  }, [currentCamIdx, isFollowingCTD]);
+  // A sheet that was open when the screen turned has no button to close it on the wide strip.
+  useEffect(() => {
+    if (!folded) setSheetOpen(false);
+  }, [folded]);
 
-  const CurrentCamIcon = activeCam.icon;
+  const gone = isTourRunning || away;
+
+  const sealUp = !!sealBreachData?.isBreaching;
+  const castTitle = !castAllowed
+    ? sceneInfo.reason
+    : isCasting
+      ? 'A cast is under way'
+      : 'Lower the pod until its probes are 10 m down, and bring it back. Shown ten times faster than the winch runs: a real cast takes about three minutes each way.';
 
   return (
-    <div
-      className={`unified-deck-wrapper ${isMinimized ? 'minimized' : 'expanded'} ${isTourRunning ? 'tour-mode' : ''}`}
-      role="region"
-      aria-label="Mission Perspectives and Telemetry Deck"
-    >
-      {/* 2. Expanded Bottom Sheet (capped at 220px, <= 25% viewport height on desktop) */}
-      {!isMinimized && (
-        <div
-          className="deck-bottom-sheet glass-panel"
-          role="region"
-          aria-label="Mission Perspectives Expanded View"
-        >
-          <div className="camera-groups-container">
-            {CAMERA_GROUPS.map((group) => (
-              <section key={group.title} className="camera-group-col" aria-label={`${group.title} Cameras`}>
-                <div className="camera-group-header">
-                  <span className="group-title">{group.title}</span>
-                  <span className="group-count">{group.cams.length}</span>
-                </div>
-                <div className="camera-group-grid">
-                  {group.cams.map((cam) => {
-                    const Icon = cam.icon;
-                    const isActive =
-                      cam.id === cameraPreset ||
-                      (cam.id === 'electronics' && cameraPreset === 'electronics_b');
-                    return (
-                      <button
-                        key={cam.id}
-                        type="button"
-                        className={`camera-card ${isActive ? 'active' : ''}`}
-                        onClick={(e) => handleSelectCam(cam.id, e)}
-                        title={`${cam.fullName} • Hold Shift to keep open`}
-                        aria-label={`CAM 0${cam.num}: ${cam.fullName}. Key [${cam.num}]`}
-                      >
-                        <div className="cam-card-meta">
-                          <span className="cam-num-badge">CAM 0{cam.num}</span>
-                          <span className="cam-key-hint">[{cam.num}]</span>
-                        </div>
-                        <div className="cam-card-body">
-                          <div className="cam-icon-box">
-                            <Icon
-                              size={14}
-                              className={isActive ? 'accent-cyan' : ''}
-                              fill={isActive ? 'currentColor' : 'none'}
-                              aria-hidden="true"
-                            />
-                          </div>
-                          <span className="cam-name-text">{cam.label}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 1. Collapsed Slim Bar (Max height 56px, default view) */}
-      <div className="deck-slim-bar glass-panel">
-        {/* Left: 3 read-only telemetry chips (visually distinct, no hover affordance) */}
-        <div className="deck-telemetry-cluster" aria-label="Live Sensor Telemetry Readouts">
-          <div
-            className="telemetry-chip"
-            aria-label={`Winch depth ${currentDepth.toFixed(0)} meters`}
-          >
-            <Anchor size={12} className="chip-icon" aria-hidden="true" />
-            <span className="chip-label">Winch</span>
-            <span className="chip-val font-mono">{currentDepth.toFixed(0)}m</span>
-          </div>
-
-          <div
-            className="telemetry-chip"
-            aria-label={`CTD temperature ${currentTemp.toFixed(1)} degrees Celsius`}
-          >
-            <Waves size={12} className="chip-icon" aria-hidden="true" />
-            <span className="chip-label">CTD</span>
-            <span className="chip-val font-mono">{currentTemp.toFixed(1)}°C</span>
-          </div>
-
-          <div
-            className="telemetry-chip"
-            aria-label={`Weddell Seal Pod ${sealBreachData?.isBreaching ? 'Harvesting Burst Packet' : 'Acoustic Standby'}`}
-          >
-            <Radio
-              size={12}
-              className={`chip-icon ${sealBreachData?.isBreaching ? 'accent-green pulse-anim' : ''}`}
-              aria-hidden="true"
+    <>
+      <AnimatePresence>
+        {sheetOpen && folded && !gone && (
+          <React.Fragment key="views">
+            <m.div
+              className="sheet-veil is-light"
+              onClick={() => setSheetOpen(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
             />
-            <span className="chip-label">Seal Pod</span>
-            {sealBreachData?.isBreaching && <span className="chip-pulse-dot" aria-hidden="true" />}
-          </div>
-        </div>
+            <Sheet
+              className="deck-sheet"
+              label="Views"
+              onClose={() => setSheetOpen(false)}
+              head={<span className="sheet-title">Seven views</span>}
+            >
+              <div className="deck-sheet-list" role="listbox" aria-label="Views">
+                {ALL_CAMS.map((cam) => {
+                  const Icon = cam.icon;
+                  return (
+                    <button
+                      key={cam.id}
+                      type="button"
+                      role="option"
+                      aria-selected={cam.id === activeCam.id}
+                      className={`deck-sheet-item ${cam.id === activeCam.id ? 'is-current' : ''}`}
+                      onClick={() => selectCam(cam.id)}
+                    >
+                      <span className="deck-key">{cam.num}</span>
+                      <Icon size={17} aria-hidden="true" />
+                      <span className="deck-sheet-words">
+                        <span className="deck-sheet-label">{cam.label}</span>
+                        <span className="deck-sheet-name">{cam.fullName}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Sheet>
+          </React.Fragment>
+        )}
+      </AnimatePresence>
 
-        {/* Center: Prev / Current Cam / Next / Lock Camera */}
-        <div className="deck-nav-cluster">
-          <button
-            type="button"
-            className="deck-nav-btn"
-            onClick={handlePrevCamera}
-            aria-label="Previous Camera Angle [ [ ]"
-            title="Previous Camera ([)"
+      <AnimatePresence>
+        {!gone && (
+          <m.div
+            key="deck"
+            className="deck"
+            role="region"
+            aria-label="Readouts, views and controls"
+            initial={{ y: 22, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 22, opacity: 0 }}
+            transition={QUICK}
           >
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className="deck-current-cam-btn"
-            onClick={() => setIsMinimized((prev) => !prev)}
-            aria-label={`Current Camera: CAM 0${activeCam.num} ${activeCam.label}. Click to toggle perspectives`}
-            title={`CAM 0${activeCam.num}: ${activeCam.fullName} (${activeCam.group}) • Click to expand`}
-          >
-            <CurrentCamIcon size={14} className="current-cam-icon accent-cyan" aria-hidden="true" />
-            <span className="current-cam-text desktop-cam-name">CAM 0{activeCam.num}: {activeCam.label}</span>
-            <span className="current-cam-text mobile-cam-name">CAM 0{activeCam.num}</span>
-          </button>
-
-          <button
-            type="button"
-            className="deck-nav-btn"
-            onClick={handleNextCamera}
-            aria-label="Next Camera Angle [ ] ]"
-            title="Next Camera (])"
-          >
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className={`deck-lock-camera-btn ${isFollowingCTD ? 'locked' : ''}`}
-            onClick={handleToggleLock}
-            aria-label={isFollowingCTD ? "Unlock Camera tracking [L]" : "Lock Camera to Target [L]"}
-            title={isFollowingCTD ? "Camera is Locked to Target. Press L to Unlock" : "Lock Camera to Target. Press L to Lock"}
-          >
-            {isFollowingCTD ? (
-              <Lock size={12} className="lock-icon accent-green" aria-hidden="true" />
-            ) : (
-              <Unlock size={12} className="lock-icon" aria-hidden="true" />
-            )}
-            <span className="lock-label desktop-only">{isFollowingCTD ? "LOCKED [L]" : "LOCK [L]"}</span>
-          </button>
-        </div>
-
-        {/* Right: Expand / Collapse Toggle */}
-        <div className="deck-toggle-cluster">
-          <button
-            type="button"
-            className="deck-expand-btn"
-            onClick={() => setIsMinimized((prev) => !prev)}
-            aria-label={isMinimized ? "Expand Mission Perspectives Deck" : "Collapse Mission Perspectives Deck"}
-            title={isMinimized ? "Expand Perspectives (Esc to close)" : "Collapse Perspectives (Esc)"}
-          >
-            {isMinimized ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
-          </button>
-        </div>
-      </div>
-    </div>
+            <div className="deck-bar">
+              <DeckReadouts lineOut={lineOut} podState={podState} season={season} sealUp={sealUp} />
+              <DeckViews
+                activeId={activeCam.id}
+                folded={folded}
+                sheetOpen={sheetOpen}
+                onSelect={selectCam}
+                onStep={step}
+                onToggleSheet={toggleSheet}
+              />
+              <DeckActions
+                castAllowed={castAllowed}
+                isCasting={isCasting}
+                castTitle={castTitle}
+                explodedView={explodedView}
+                isFollowingCTD={isFollowingCTD}
+                onCast={cast}
+                onToggleHull={toggleHull}
+                onToggleFollow={toggleFollow}
+              />
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

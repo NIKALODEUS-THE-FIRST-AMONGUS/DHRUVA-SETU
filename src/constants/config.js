@@ -1,21 +1,18 @@
-// Polar Ocean Physical Constants and Telemetry Parameters
+// The winch module W1 and its pod, as the project file gives them (Part 11), and how the picture
+// shows a cast. Lengths are metres of line off the drum, counted from the pod stowed in its tube.
 export const CONFIG = {
-  MAX_DEPTH_METERS: 200.0,
-  WINCH_SPEED_MS: 3.5,
-  BUOY_RADIUS_3D: 1.25,
-  CABLE_SCALE_Y: 0.25,
-  BUOY_BOB_AMPLITUDE: 0.12,
-  BUOY_BOB_PERIOD: 2.8,
-  SEAL_SURFACE_CYCLE_SEC: 42.0,
-  SEAL_BREACH_DURATION_SEC: 8.0,
-  LORA_FREQ_HZ: 433e6,
-  BATTERY_INITIAL: 88.5,
-  BATTERY_DRAIN_PER_SEC: 0.015,
-  BATTERY_CHARGE_PER_SEC: 0.025,
-  MAX_SOLAR_WATTS: 2.4,
-  HALOCLINE_DEPTH_M: 45.0,
-  HALOCLINE_T_SURF: 1.8,
-  HALOCLINE_T_DEEP: -1.85,
-  HALOCLINE_S_SURF: 32.8,
-  HALOCLINE_S_DEEP: 34.85
+  // Measuring: the probes 44 mm under the keel plate, inside the guard of the ring keel.
+  LINE_MEASURING_M: 0.14,
+  // A cast: the probes 10 m under the surface.
+  LINE_CAST_M: 9.83,
+  // The probes of the stowed pod are already this far under the level of the sea, in the dry tube.
+  STOWED_PROBE_DEPTH_M: 0.17,
+  LINE_ON_DRUM_M: 12,
+  // The winch pays out and hauls at 0.044 m/s on an empty drum and 0.067 m/s on a full one.
+  WINCH_SPEED_MS: 0.055,
+  // A cast at that speed takes three minutes each way. The picture runs it this many times faster,
+  // and says so beside the button.
+  CAST_TIME_LAPSE: 10,
+  // How long the pod stays at the bottom of a cast, in seconds of the picture.
+  CAST_DWELL_S: 2.5,
 };

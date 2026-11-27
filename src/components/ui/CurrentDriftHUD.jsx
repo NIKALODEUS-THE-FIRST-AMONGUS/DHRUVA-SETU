@@ -1,17 +1,31 @@
-import React, { useState, useEffect } from 'react';
-import { Navigation, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { m } from 'framer-motion';
+import { Navigation } from 'lucide-react';
 import { currentModel } from '../../constants/currentModel';
+import { useLayout } from './useLayout';
+import { signed } from './TopBar';
+import { QUICK } from './motion';
 
 /**
- * Isolated Ocean Current & Drift Readout HUD (Prydz Bay MIZ)
- * Decoupled from VFXScene render loop to eliminate 60fps React reconciliation overhead.
+ * Where the sea carries the buoy, and one line that names the sea this visit opened on.
+ *
+ * The buoy is not moored: it drifts with the water it floats in, and that drift is what its GNSS
+ * receiver would report from one fix to the next.
+ *
+ * Every visit draws its own scene: sun, air, sea state, ice and snow. The scene is not chosen with a
+ * button; it comes with the visit, as weather does. (`?seed=` in the address repeats one.)
+ * The numbers are sent here by the scene four times a second, so the 3D loop never waits on React.
+ *
+ * On a phone held upright the top strip has no room for the weather; it stands here instead.
  */
 const CurrentDriftHUD = React.memo(function CurrentDriftHUD({
   selectedPartId,
   isTourRunning,
-  onRerollSeed,
+  sceneLine = '',
+  sceneInfo = null,
   telemetrySubscriberRef
 }) {
+  const { layout } = useLayout();
   const [telemetry, setTelemetry] = useState(() => {
     const initData = currentModel.get(0);
     return {
@@ -34,71 +48,59 @@ const CurrentDriftHUD = React.memo(function CurrentDriftHUD({
     };
   }, [telemetrySubscriberRef]);
 
+  // The needle turns the short way round: from 359° to 1° is two degrees, not 358.
+  const turned = useRef(telemetry.headingDeg);
+  const step = ((telemetry.headingDeg - turned.current + 540) % 360) - 180;
+  turned.current += step;
+
+  if (selectedPartId || isTourRunning) return null;
+
   return (
-    <div
+    <m.div
       id="current-drift-hud"
-      className={`current-drift-hud ${selectedPartId ? 'part-inspecting' : ''} ${isTourRunning ? 'tour-active' : ''}`}
+      className="hud"
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={QUICK}
     >
-      {/* Rotating Compass Dial */}
       <div
-        className="current-compass-dial"
-        title={`Heading: ${telemetry.headingDeg.toFixed(1)}° (Westward Antarctic Slope Current)`}
+        className="hud-dial"
+        title={`The buoy drifts toward ${telemetry.headingDeg.toFixed(0)}° with the surface current (simulated)`}
       >
-        <span className="compass-cardinal compass-n">N</span>
-        <span className="compass-cardinal compass-s">S</span>
-        <span className="compass-cardinal compass-w">W</span>
-        <span className="compass-cardinal compass-e">E</span>
-        <div
-          className="compass-needle"
-          style={{
-            transform: `rotate(${telemetry.headingDeg}deg)`,
-            transformOrigin: 'center center',
-            transition: 'transform 0.15s ease-out'
-          }}
-        >
-          <Navigation size={17} className="needle-icon" />
-        </div>
+        <span className="hud-cardinal is-north">N</span>
+        <span className="hud-cardinal is-south">S</span>
+        <span className="hud-cardinal is-west">W</span>
+        <span className="hud-cardinal is-east">E</span>
+        <m.div className="hud-needle" animate={{ rotate: turned.current }} transition={{ duration: 0.25, ease: 'easeOut' }}>
+          <Navigation size={16} aria-hidden="true" />
+        </m.div>
       </div>
 
-      {/* Readout Numbers & Seed Controls */}
-      <div className="current-readout-col">
-        <div className="current-readout-eyebrow">
-          Prydz Bay Current
-        </div>
-        <div className="current-readout-values">
-          <span
-            id="current-heading-val"
-            className="current-heading-val"
-          >
-            {telemetry.headingDeg.toFixed(1)}°
+      <div className="hud-words">
+        <div className="hud-eyebrow">Drift · simulated</div>
+        <div className="hud-values">
+          <span id="current-heading-val" className="hud-heading">
+            {telemetry.headingDeg.toFixed(0)}°
           </span>
-          <span
-            id="current-speed-val"
-            className="current-speed-val"
-          >
+          <span id="current-speed-val" className="hud-speed">
             {telemetry.speedCmpSec.toFixed(1)} cm/s
           </span>
         </div>
-        <div className="current-seed-row">
-          <span
-            id="current-seed-val"
-            className="current-seed-val"
-          >
-            Seed #{telemetry.seed}
-          </span>
-          <button
-            id="reroll-seed-btn"
-            type="button"
-            className="current-reroll-btn"
-            onClick={onRerollSeed}
-            title="Re-roll current drift seed"
-          >
-            <RefreshCw size={9} />
-            Re-roll
-          </button>
-        </div>
+        {layout === 'phone' && sceneInfo ? (
+          <div className="hud-weather" title="Weather of the scene (simulated), and the temperature it gives inside the hull (calculated)">
+            <span>air {signed(sceneInfo.airTemperature, 0)} °C</span>
+            <span>wind {sceneInfo.windSpeed.toFixed(0)} m/s</span>
+            <span className={sceneInfo.insideTemperature < -2 ? 'is-warn' : ''}>inside {signed(sceneInfo.insideTemperature)} °C</span>
+          </div>
+        ) : (
+          sceneLine && (
+            <div id="scene-line" className="hud-line" title={`Scene ${telemetry.seed}`}>
+              {sceneLine}
+            </div>
+          )
+        )}
       </div>
-    </div>
+    </m.div>
   );
 });
 
