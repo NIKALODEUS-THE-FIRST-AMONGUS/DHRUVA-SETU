@@ -1,15 +1,23 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Radio, BatteryMedium, Sun, MapPin, ChevronDown, Sliders, X, Play, Square, Zap, Flame,
-  Snowflake, MoonStar, CloudDrizzle, RefreshCw, Gauge, Users
+  Sun, MapPin, ChevronDown, Sliders, X, Play, Thermometer, Wind, Box,
+  Snowflake, MoonStar, CloudDrizzle, RefreshCw, Gauge, Info
 } from 'lucide-react';
 
 /**
- * The strip along the top: where we are, which season, what the buoy is doing.
+ * The strip along the top: where we are, which season, what the weather of this scene does to the buoy.
  *
- * One line, read from left to right: name of the work, place, season; then the slide show, the readouts of
- * the buoy (all simulated), the clock, and the two doors to settings and to the team.
+ * One line, read from left to right: name of the work, place, season; then the slide show, the weather
+ * of the scene (simulated), the temperature it gives inside the hull (calculated from it), the state
+ * the ice rule puts the buoy in, the clock, and the two doors to the settings and to what this is.
  */
+// A temperature with its sign, and a true minus. A value that rounds to nothing has no sign.
+const signed = (value, digits = 1) => {
+  const rounded = Number(value.toFixed(digits));
+  if (rounded === 0) return (0).toFixed(digits);
+  return `${rounded < 0 ? '−' : '+'}${Math.abs(rounded).toFixed(digits)}`;
+};
+
 const SEASONS = [
   { id: 'summer', label: 'Summer', icon: Sun, desc: 'Midnight sun: light all day, open water between the floes' },
   { id: 'autumn', label: 'Autumn', icon: Snowflake, desc: 'Freeze-up: low sky, snow, the heaviest sea of the year' },
@@ -18,40 +26,24 @@ const SEASONS = [
 ];
 
 export default function TopBar({
-  battery = 100.0,
-  powerWatts = 1.35,
-  solarWatts = 2.2,
-  isBreaching,
+  sceneInfo = null,
   activeRegion,
   regionsList,
   onSelectRegion,
   sidebarOpen,
   onToggleSidebar,
   onStartTour,
-  isTourRunning,
-  tourSeconds,
-  onExitTour,
   activeSeason = 'summer',
   onChangeSeason,
   isAutoSeasonCycle = false,
   onToggleAutoSeason,
   onOpenTeamDetails,
   qualityTier = 'high',
-  onToggleQuality,
-  heaterState = null,
-  onSelectPart
+  onToggleQuality
 }) {
   const [openMenu, setOpenMenu] = useState(null);
-  const [timeStr, setTimeStr] = useState('');
   const regionRef = useRef(null);
   const seasonRef = useRef(null);
-
-  useEffect(() => {
-    const updateTime = () => setTimeStr(new Date().toISOString().substring(11, 19));
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     const closeOnOutsideClick = (event) => {
@@ -70,34 +62,10 @@ export default function TopBar({
     };
   }, []);
 
-  const stationName = activeRegion?.shortName || 'PRYDZ BAY MIZ';
+  const stationName = activeRegion?.shortName || 'PRYDZ BAY';
   const coordinates = activeRegion?.coordinates || "68°22'S, 76°45'E";
   const season = SEASONS.find((entry) => entry.id === activeSeason) || SEASONS[0];
   const SeasonIcon = season.icon;
-
-  let heaterClass = '';
-  let heaterText = null;
-  let heaterTitle = '';
-  if (heaterState) {
-    const temperature = `${heaterState.temperature > 0 ? '+' : ''}${heaterState.temperature.toFixed(1)} °C`;
-    if (heaterState.isTripped) {
-      heaterClass = 'is-alarm';
-      heaterText = 'CUT-OFF';
-      heaterTitle = 'The thermal breaker has opened at +45 °C. Open the heater to inspect and reset it.';
-    } else if (heaterState.isOverWattage) {
-      heaterClass = 'is-warn';
-      heaterText = 'OVER POWER';
-      heaterTitle = `Load ${(heaterState.powerWatts + 0.65).toFixed(1)} W is above the limit of ${(heaterState.sourceLimitWatts || 14.8).toFixed(1)} W. Open the heater to inspect it.`;
-    } else if (heaterState.isOverheat) {
-      heaterClass = 'is-warn';
-      heaterText = 'OVERHEAT';
-      heaterTitle = `Pad at ${heaterState.temperature.toFixed(1)} °C, above +35 °C. Open the heater to inspect it.`;
-    } else {
-      heaterClass = heaterState.powerWatts > 0 ? 'is-active' : '';
-      heaterText = temperature;
-      heaterTitle = `Battery heater: pad at ${temperature}, drawing ${heaterState.powerWatts.toFixed(1)} W. Open the heater to inspect it.`;
-    }
-  }
 
   return (
     <header className="tb">
@@ -140,8 +108,8 @@ export default function TopBar({
                     setOpenMenu(null);
                   }}
                 >
-                  <span className="tb-menu-name">{region.shortName || region.name}</span>
-                  <span className="tb-menu-note">{region.coordinates} · {region.basin}</span>
+                  <span className="tb-menu-name">{region.name}</span>
+                  <span className="tb-menu-note">{region.coordinates} · {region.description}</span>
                 </button>
               ))}
             </div>
@@ -204,46 +172,44 @@ export default function TopBar({
       </div>
 
       <div className="tb-side tb-right">
-        {isTourRunning ? (
-          <button type="button" id="topbar-tour-btn" className="tb-tour is-running" onClick={onExitTour} title="Leave the slide show">
-            <Square size={12} aria-hidden="true" />
-            <span>End slides</span>
-            <span className="tb-num">{tourSeconds} s</span>
-          </button>
-        ) : (
-          <button type="button" id="topbar-tour-btn" className="tb-tour" onClick={onStartTour} title="The slide show: the system in two minutes">
-            <Play size={12} aria-hidden="true" />
-            <span>Slide show</span>
-          </button>
-        )}
+        <button type="button" id="topbar-tour-btn" className="tb-tour" onClick={onStartTour} title="The slide show: the design in two and a half minutes">
+          <Play size={12} aria-hidden="true" />
+          <span>Slide show</span>
+        </button>
 
-        <div className="tb-readouts" aria-label="Readouts of the buoy, simulated">
-          <div className="tb-readout" title={`Load ${powerWatts.toFixed(1)} W · solar ${solarWatts.toFixed(1)} W (simulated)`}>
-            <Zap size={13} aria-hidden="true" />
-            <span className="tb-num">{powerWatts.toFixed(1)}</span>
-            <span className="tb-unit">W</span>
-          </div>
-          <div className={`tb-readout ${battery > 25 ? '' : 'is-alarm'}`} title={`Battery ${battery.toFixed(1)} % (simulated)`}>
-            <BatteryMedium size={14} aria-hidden="true" />
-            <span className="tb-num">{battery.toFixed(0)}</span>
-            <span className="tb-unit">%</span>
-          </div>
-          {heaterState && (
-            <button
-              type="button"
-              className={`tb-readout tb-readout-btn ${heaterClass}`}
-              onClick={() => onSelectPart && onSelectPart('kapton_pads')}
-              title={heaterTitle}
+        {sceneInfo && (
+          <div className="tb-readouts" aria-label="Weather of the scene, simulated, and what it does to the buoy">
+            <div className="tb-readout tb-readout-air" title="Air temperature in this scene (simulated weather)">
+              <Thermometer size={13} aria-hidden="true" />
+              <span className="tb-label">Air</span>
+              <span className="tb-num">{signed(sceneInfo.airTemperature, 0)}</span>
+              <span className="tb-unit">°C</span>
+            </div>
+            <div className="tb-readout tb-readout-wind" title="Wind in this scene (simulated weather)">
+              <Wind size={13} aria-hidden="true" />
+              <span className="tb-num">{sceneInfo.windSpeed.toFixed(0)}</span>
+              <span className="tb-unit">m/s</span>
+            </div>
+            <div
+              className={`tb-readout tb-readout-inside ${sceneInfo.insideTemperature < -2 ? 'is-warn' : ''}`}
+              title="Inside the hull, calculated from the air and the sea: 10 mm of foam above the waterline, no heat of its own. The sea holds the hull near -2 °C whatever the air does; cells must not be charged there."
             >
-              <Flame size={13} aria-hidden="true" />
-              <span className="tb-num">{heaterText}</span>
-            </button>
-          )}
-          <div className={`tb-readout tb-link ${isBreaching ? 'is-active' : ''}`} title={isBreaching ? 'A seal is at the surface: its tag is sending' : 'Radio link: listening'}>
-            <Radio size={13} aria-hidden="true" />
-            <span className="tb-num">{isBreaching ? 'UPLINK' : 'LISTEN'}</span>
+              <Box size={13} aria-hidden="true" />
+              <span className="tb-label">Inside</span>
+              <span className="tb-num">{signed(sceneInfo.insideTemperature)}</span>
+              <span className="tb-unit">°C</span>
+            </div>
+            <div
+              className={`tb-readout tb-readout-state ${sceneInfo.state === 'ICE' ? 'is-active' : ''}`}
+              title={sceneInfo.state === 'ICE'
+                ? 'State ICE: the hull lies still in very close ice. The pod stays home and the buoy sends one status message a day.'
+                : 'State NORMAL: the sea is open enough for the buoy to move with it.'}
+            >
+              <Snowflake size={13} aria-hidden="true" />
+              <span className="tb-num">{sceneInfo.state}</span>
+            </div>
           </div>
-        </div>
+        )}
 
         <button
           type="button"
@@ -254,11 +220,6 @@ export default function TopBar({
           <Gauge size={13} aria-hidden="true" />
           <span className="tb-num">{String(qualityTier).toUpperCase()}</span>
         </button>
-
-        <div className="tb-clock" title="Coordinated universal time">
-          <span className="tb-num">{timeStr}</span>
-          <span className="tb-unit">UTC</span>
-        </div>
 
         <button
           type="button"
@@ -273,10 +234,10 @@ export default function TopBar({
           type="button"
           className="tb-icon-btn"
           onClick={onOpenTeamDetails}
-          title="Team Dhruva_1"
-          aria-label="Team"
+          title="What this is, and who made it"
+          aria-label="About"
         >
-          <Users size={16} />
+          <Info size={16} />
         </button>
       </div>
     </header>

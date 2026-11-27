@@ -137,6 +137,9 @@ export function createBiologgerSeal(splashSystem, ocean = null) {
     body.frustumCulled = false;
     body.castShadow = false;
     sealRoot.add(body);
+    // A click anywhere on a seal opens the card of the tag it carries, and the seal stays solid
+    // while that card is open.
+    sealRoot.userData.partId = 'seal_tag';
 
     // Eyes: large and dark, set wide on the small head.
     const eyeGeometry = mergeGeometries(
@@ -173,14 +176,14 @@ export function createBiologgerSeal(splashSystem, ocean = null) {
     const aerial = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 1.05, 6), aerialMaterial);
     aerial.position.set(0, 0.6, -0.22);
     aerial.rotation.x = -0.35;
-    aerial.name = 'seal_lora_antenna';
-    aerial.userData.partId = 'seal_lora';
+    aerial.name = 'seal_tag_aerial';
+    aerial.userData.partId = 'seal_tag';
     tagGroup.add(aerial);
     const tagLedMat = new THREE.MeshBasicMaterial({ color: 0x064e3b });
     const tagLed = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), tagLedMat);
     tagLed.position.set(0, 0.15, 0.3);
     tagLed.name = 'seal_tag_led';
-    tagLed.userData.partId = 'seal_lora';
+    tagLed.userData.partId = 'seal_tag';
     tagGroup.add(tagLed);
     sealRoot.add(tagGroup);
 

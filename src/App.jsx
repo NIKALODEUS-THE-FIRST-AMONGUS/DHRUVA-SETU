@@ -1,718 +1,381 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import VFXScene from './components/3d/VFXScene';
 import TopBar from './components/ui/TopBar';
 import UnifiedControlDeck from './components/ui/UnifiedControlDeck';
-import ComponentDetailModal from './components/ui/ComponentDetailModal';
 import TourPresentationOverlay from './components/ui/TourPresentationOverlay';
 import TeamDetailsModal from './components/ui/TeamDetailsModal';
 import OnboardingTutorial from './components/ui/OnboardingTutorial';
 import { CONFIG } from './constants/config';
 import { POLAR_REGIONS, DEFAULT_REGION_ID } from './constants/polarRegions';
+import { SLIDES, SLIDE_SECONDS, TOUR_SECONDS } from './constants/slides';
 import { currentModel } from './constants/currentModel';
 import { seasonFromSeed } from './components/3d/scenePresets';
-import { Sliders, X, Box, Cpu, Radio, Waves, Sun, Anchor, Play, Award, Sparkles, RotateCcw, HelpCircle } from 'lucide-react';
-import {
-  createInitialHeaterState,
-  stepHeaterSimulation,
-  HEATER_CONSTANTS,
-  SEASON_AMBIENTS
-} from './constants/heaterSimulation';
+import { Sliders, X, Sparkles, RotateCcw, HelpCircle } from 'lucide-react';
+
+const SEASONS = ['summer', 'autumn', 'winter', 'spring'];
+
+// Names a link may use for a view (?view=...), and the names older links used.
+const VIEW_NAMES = {
+  wide: 'wide',
+  buoy: 'buoy',
+  lid: 'lid',
+  top: 'lid',
+  parta: 'lid',
+  electronics_a: 'lid',
+  electronics: 'electronics',
+  inside: 'electronics',
+  partb: 'electronics',
+  electronics_b: 'electronics',
+  keel: 'keel',
+  partc: 'keel',
+  electronics_c: 'keel',
+  ctd: 'ctd',
+  pod: 'ctd',
+  seal: 'seal',
+  station: 'station',
+  opened: 'opened',
+};
+
+const regionSliders = (region) => ({
+  waveHeightScale: region.seaPhysics.waveHeightMult,
+  foamIntensity: region.seaPhysics.foamIntensity,
+  iceFloeDensity: region.seaPhysics.iceFloeDensity,
+});
+
+const savedQuality = () => {
+  try {
+    return localStorage.getItem('dhruva_quality_tier') || 'high';
+  } catch {
+    return 'high';
+  }
+};
 
 export default function App() {
-  // Dev-only URL Parameter Initializers (?view=partB&season=summer&area=prydz&freeze=true)
+  // What the address asks for: ?area=bharati&season=summer&view=keel (and ?seed=, read by the scene).
   const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-  const initialAreaParam = urlParams?.get('area')?.toLowerCase();
-  const initialSeasonParam = urlParams?.get('season')?.toLowerCase();
-  const initialViewParam = urlParams?.get('view')?.toLowerCase();
+  const areaParam = urlParams?.get('area')?.toLowerCase() || '';
+  const seasonParam = urlParams?.get('season')?.toLowerCase();
+  const viewParam = urlParams?.get('view')?.toLowerCase();
 
-  const resolvedInitialArea = (initialAreaParam === 'bharati' || initialAreaParam === 'bharati_station')
-    ? 'bharati_station'
-    : ((initialAreaParam === 'prydz' || initialAreaParam === 'prydz_bay_miz') ? 'prydz_bay_miz' : DEFAULT_REGION_ID);
-
+  const initialArea = areaParam.startsWith('bharati') ? 'bharati_station' : DEFAULT_REGION_ID;
   // A visitor who names no season gets the one drawn with the scene of this visit.
-  const resolvedInitialSeason = ['summer', 'autumn', 'winter', 'spring'].includes(initialSeasonParam)
-    ? initialSeasonParam
-    : seasonFromSeed(currentModel.getSeed());
+  const initialSeason = SEASONS.includes(seasonParam) ? seasonParam : seasonFromSeed(currentModel.getSeed());
+  const initialView = VIEW_NAMES[viewParam] || 'wide';
 
-  const viewParamMap = {
-    partb: 'electronics_b',
-    parta: 'electronics_a',
-    partc: 'electronics_c',
-    electronics: 'electronics_b',
-    electronics_b: 'electronics_b',
-    electronics_a: 'electronics_a',
-    electronics_c: 'electronics_c',
-    wide: 'wide',
-    buoy: 'buoy',
-    ctd: 'ctd',
-    seal: 'seal',
-    station: 'station',
-    anchor: 'anchor'
-  };
-
-  const resolvedInitialView = initialViewParam ? (viewParamMap[initialViewParam] || initialViewParam) : 'wide';
-
-  // Polar Region State (Isolated between Prydz Bay MIZ and Bharati Base)
-  const [activeRegionId, setActiveRegionId] = useState(resolvedInitialArea);
-  const activeRegion = POLAR_REGIONS[activeRegionId] || POLAR_REGIONS.prydz_bay_miz;
-
-  // Independent weather & sea physics state stored separately for each polar region
-  const [regionWeathers, setRegionWeathers] = useState({
-    prydz_bay_miz: {
-      waveHeightScale: POLAR_REGIONS.prydz_bay_miz.seaPhysics.waveHeightMult,
-      foamIntensity: POLAR_REGIONS.prydz_bay_miz.seaPhysics.foamIntensity,
-      iceFloeDensity: POLAR_REGIONS.prydz_bay_miz.seaPhysics.iceFloeDensity
-    },
-    bharati_station: {
-      waveHeightScale: POLAR_REGIONS.bharati_station.seaPhysics.waveHeightMult,
-      foamIntensity: POLAR_REGIONS.bharati_station.seaPhysics.foamIntensity,
-      iceFloeDensity: POLAR_REGIONS.bharati_station.seaPhysics.iceFloeDensity
-    }
-  });
-
-  const activeWeather = regionWeathers[activeRegionId] || regionWeathers.prydz_bay_miz;
-
-  const updateActiveWeather = (key, val) => {
-    setRegionWeathers(prev => ({
-      ...prev,
-      [activeRegionId]: {
-        ...prev[activeRegionId],
-        [key]: val
-      }
+  // ── Place, and the three sliders of its sea ──
+  const [activeRegionId, setActiveRegionId] = useState(initialArea);
+  const activeRegion = POLAR_REGIONS[activeRegionId] || POLAR_REGIONS[DEFAULT_REGION_ID];
+  const [regionWeathers, setRegionWeathers] = useState(() => ({
+    prydz_bay_miz: regionSliders(POLAR_REGIONS.prydz_bay_miz),
+    bharati_station: regionSliders(POLAR_REGIONS.bharati_station),
+  }));
+  const activeWeather = regionWeathers[activeRegionId] || regionWeathers[DEFAULT_REGION_ID];
+  const updateActiveWeather = (key, value) => {
+    setRegionWeathers((previous) => ({
+      ...previous,
+      [activeRegionId]: { ...previous[activeRegionId], [key]: value },
     }));
   };
 
-  const handleSelectRegion = (id) => {
-    setActiveRegionId(id);
-  };
-
-  // Core Simulation States
-  const [currentDepth, setCurrentDepth] = useState(0.0);
-  const [isAutoProfiling, setIsAutoProfiling] = useState(false);
-  const [profileDirection, setProfileDirection] = useState(1);
-  const [battery, setBattery] = useState(100.0); // Starts at 100% (real-time buoy battery calculation)
-  const [solarWatts, setSolarWatts] = useState(2.2);
-  const [cameraPreset, setCameraPreset] = useState(resolvedInitialView);
-  const [explodedView, setExplodedView] = useState(false);
-  const [sealBreachData, setSealBreachData] = useState({ isBreaching: false, sealDepth: 20 });
-  const [selectedSubsystem, setSelectedSubsystem] = useState(null);
-  const [vfxSettings, setVfxSettings] = useState(() => {
-    let savedQuality = 'high';
-    try {
-      savedQuality = localStorage.getItem('dhruva_quality_tier') || 'high';
-    } catch {
-      // fallback
-    }
-    return {
-      bloom: true,
-      bloomStrength: 0.38,
-      vignette: true,
-      grain: true,
-      toneMapping: 'aces',
-      quality: savedQuality
-    };
-  });
-
-  // Antarctic 4-Season Climate Cycle: 'summer' (Midnight Sun), 'autumn' (Blizzard), 'winter' (Polar Night), 'spring' (Thaw)
-  const [activeSeason, setActiveSeason] = useState(resolvedInitialSeason);
+  // ── Season and the scene it gives ──
+  const [activeSeason, setActiveSeason] = useState(initialSeason);
   const [isAutoSeasonCycle, setIsAutoSeasonCycle] = useState(false);
+  // What the scene of this visit means for the buoy: weather, state, whether it may cast.
+  const [sceneInfo, setSceneInfo] = useState(null);
+  const sceneInfoRef = useRef(sceneInfo);
+  sceneInfoRef.current = sceneInfo;
 
-  // Phase 6B: Kapton Heater & Thermal Power Budget Simulation State
-  const initialHeaterFault = urlParams?.get('heaterFault')?.toLowerCase() || 'none';
-  const [heaterState, setHeaterState] = useState(() => {
-    const init = createInitialHeaterState(resolvedInitialSeason);
-    if (['stuck_on', 'thermostat_failure', 'overvoltage'].includes(initialHeaterFault)) {
-      init.fault = initialHeaterFault;
-    }
-    return init;
-  });
-  const heaterStateRef = useRef(heaterState);
-  heaterStateRef.current = heaterState;
-
-  const handleSetHeaterState = (patch) => {
-    setHeaterState(prev => {
-      const updated = typeof patch === 'function' ? patch(prev) : { ...prev, ...patch };
-      return updated;
-    });
-  };
-  const handleResetHeaterTrip = () => {
-    setHeaterState(prev => ({ ...prev, isTripped: false, tripReason: null }));
-  };
-  const handleInjectHeaterFault = (fault) => {
-    setHeaterState(prev => ({ ...prev, fault }));
-  };
-  const handleSelectPart = (partId) => {
-    if (window.__debug?.selectPart) {
-      window.__debug.selectPart(partId);
-    }
-  };
-
-  // Phase 6B: Update ambient temperature on season change
   useEffect(() => {
-    if (SEASON_AMBIENTS[activeSeason] !== undefined) {
-      setHeaterState(prev => ({
-        ...prev,
-        ambientTemperature: SEASON_AMBIENTS[activeSeason]
-      }));
-    }
-  }, [activeSeason]);
-
-  // Phase 6B: 100ms Lumped 1D Thermal Simulation Step
-  useEffect(() => {
+    if (!isAutoSeasonCycle) return undefined;
     const timer = setInterval(() => {
-      setHeaterState(prev => stepHeaterSimulation(prev, 0.1, activeSeason));
-    }, 100);
-    return () => clearInterval(timer);
-  }, [activeSeason]);
-
-  // Dev-only Window Debug Hooks
-  useEffect(() => {
-    window.__debug = {
-      ...(window.__debug || {}),
-      setView: (v) => {
-        const key = String(v).toLowerCase();
-        setCameraPreset(viewParamMap[key] || v);
-      },
-      setSeason: (s) => {
-        const season = String(s).toLowerCase();
-        if (['summer', 'autumn', 'winter', 'spring'].includes(season)) {
-          setActiveSeason(season);
-        }
-      },
-      setArea: (a) => {
-        const area = String(a).toLowerCase();
-        if (area === 'prydz' || area === 'prydz_bay_miz') {
-          setActiveRegionId('prydz_bay_miz');
-        } else if (area === 'bharati' || area === 'bharati_station') {
-          setActiveRegionId('bharati_station');
-        }
-      },
-      setQuality: (tier) => {
-        const q = String(tier).toLowerCase();
-        if (['low', 'medium', 'high'].includes(q)) {
-          setVfxSettings(prev => ({ ...prev, quality: q }));
-          try { localStorage.setItem('dhruva_quality_tier', q); } catch {}
-        }
-      },
-      setToneMapping: (tm) => {
-        const t = String(tm).toLowerCase();
-        if (['aces', 'agx'].includes(t)) {
-          setVfxSettings(prev => ({ ...prev, toneMapping: t }));
-        }
-      },
-      freezeTime: (freeze = true, fixedT = 10.0) => {
-        if (window.__debugVFX?.freezeTime) {
-          window.__debugVFX.freezeTime(freeze, fixedT);
-        }
-      },
-      setHeaterState: (patch) => {
-        setHeaterState(prev => {
-          const updated = typeof patch === 'function' ? patch(prev) : { ...prev, ...patch };
-          return updated;
-        });
-      },
-      getHeaterState: () => heaterStateRef.current,
-      resetHeaterTrip: handleResetHeaterTrip,
-      injectHeaterFault: handleInjectHeaterFault
-    };
-
-    if (urlParams?.get('freeze') === 'true' || urlParams?.get('freeze') === '1') {
-      setTimeout(() => {
-        window.__debug?.freezeTime(true, 10.0);
-      }, 50);
-    }
-  }, []);
-
-  // CTD Chase Camera lock/disengage state
-  const [isFollowingCTD, setIsFollowingCTD] = useState(false);
-
-  // Dynamic Subsystem Power Consumption (Watts) - changes with every user action
-  const powerWatts = useMemo(() => {
-    let w = 1.35; // Base avionics load (ESP32-S3 Dual Core + basic telemetry)
-    if (isAutoProfiling) {
-      w += 4.80; // High-torque subsea winch stepper motor active
-    } else if (currentDepth > 0) {
-      w += 1.40; // CTD inductive conductivity cell & halocline sensor suite active
-    }
-    if (sealBreachData?.isBreaching) {
-      w += 2.20; // LoRa SX1278 RF uplink transmitter burst
-    }
-    if (activeSeason === 'winter') {
-      w += 3.60; // Dual Kapton polyimide heating pads & BMS freeze prevention active (-40°C)
-    } else if (activeSeason === 'autumn') {
-      w += 1.80; // Intermittent thermal heating pulse during blizzard
-    }
-    if (cameraPreset?.startsWith('electronics')) {
-      w += 0.50; // Internal IP68 payload bay inspection illumination active
-    }
-    if (isFollowingCTD) {
-      w += 0.65; // High-bandwidth real-time optical tracking encoder active
-    }
-    return w;
-  }, [isAutoProfiling, currentDepth, sealBreachData?.isBreaching, activeSeason, cameraPreset, isFollowingCTD]);
-
-  // Auto-Cycle Seasons Timer (Austral Climate Progression)
-  useEffect(() => {
-    if (!isAutoSeasonCycle) return;
-    const seasonOrder = ['summer', 'autumn', 'winter', 'spring'];
-    const timer = setInterval(() => {
-      setActiveSeason(prev => {
-        const nextIdx = (seasonOrder.indexOf(prev) + 1) % seasonOrder.length;
-        return seasonOrder[nextIdx];
-      });
-    }, 18000); // 18s per season when auto-cycling
+      setActiveSeason((previous) => SEASONS[(SEASONS.indexOf(previous) + 1) % SEASONS.length]);
+    }, 18000);
     return () => clearInterval(timer);
   }, [isAutoSeasonCycle]);
 
-  // Settings Drawer State
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // ── The pod on its line ──
+  // `lineOut` is the line off the drum in metres, from the pod stowed in its tube. A cast goes down,
+  // waits and comes back to the measuring position. In the ice state, and whenever it is too cold
+  // inside the hull, the pod is brought home and stays there (the ice rule of the project file).
+  const [lineOut, setLineOut] = useState(0);
+  const [castPhase, setCastPhase] = useState('idle'); // idle | down | dwell | up
+  const castAllowed = sceneInfo ? sceneInfo.castAllowed : false;
+  const castAtDepth = castPhase === 'down' || castPhase === 'dwell';
+  const lineTarget = !castAllowed ? 0 : castAtDepth ? CONFIG.LINE_CAST_M : CONFIG.LINE_MEASURING_M;
 
-  // Battery & Solar Simulation Loop (Real-Time Buoy Dynamic Energy Balance)
+  useEffect(() => {
+    if (!castAllowed && castPhase !== 'idle') setCastPhase('idle');
+  }, [castAllowed, castPhase]);
+
   useEffect(() => {
     const timer = setInterval(() => {
-      setSolarWatts(prev => {
-        if (activeSeason === 'winter') return 0.0; // Polar Night: 0 solar generation!
-        const base = activeSeason === 'autumn' ? 0.65 : (activeSeason === 'spring' ? 1.70 : 2.25);
-        const val = base + Math.sin(Date.now() * 0.0005) * 0.20;
-        return Math.max(0.0, Math.min(CONFIG.MAX_SOLAR_WATTS, val));
+      setLineOut((previous) => {
+        const gap = lineTarget - previous;
+        if (Math.abs(gap) < 0.001) return lineTarget;
+        // The short move between stowed and measuring runs at the pace of the winch; a cast is
+        // shown faster, as the button says.
+        const casting = previous > 0.3 || lineTarget > 0.3;
+        const speed = CONFIG.WINCH_SPEED_MS * (casting ? CONFIG.CAST_TIME_LAPSE : 1.5);
+        return previous + Math.sign(gap) * Math.min(Math.abs(gap), speed * 0.05);
       });
-      setBattery(prev => {
-        // Real-time dynamic drain based on actual power consumption watts
-        const drain = (powerWatts / 18.0) * 0.02;
-        const solarGen = activeSeason === 'winter' ? 0.0 : 0.015;
-        return Math.max(10.0, Math.min(100.0, prev - drain + solarGen));
-      });
-    }, 1000);
+    }, 50);
     return () => clearInterval(timer);
-  }, [powerWatts, activeSeason]);
+  }, [lineTarget]);
 
-  // Winch Auto-Profiling Loop (Continuous ocean depth cycling)
   useEffect(() => {
-    if (!isAutoProfiling) return;
-    const interval = setInterval(() => {
-      setCurrentDepth(prev => {
-        // The winch speed is in metres per second and this runs five times a second.
-        let next = prev + profileDirection * CONFIG.WINCH_SPEED_MS * 0.2;
-        if (next >= CONFIG.MAX_DEPTH_METERS) {
-          next = CONFIG.MAX_DEPTH_METERS;
-          setProfileDirection(-1);
-        } else if (next <= 0) {
-          next = 0;
-          setProfileDirection(1);
-        }
-        return next;
-      });
-    }, 200);
-    return () => clearInterval(interval);
-  }, [isAutoProfiling, profileDirection]);
+    if (castPhase === 'down' && lineOut >= CONFIG.LINE_CAST_M - 0.001) {
+      setCastPhase('dwell');
+    } else if (castPhase === 'up' && lineOut <= CONFIG.LINE_MEASURING_M + 0.001) {
+      setCastPhase('idle');
+    }
+  }, [castPhase, lineOut]);
 
+  useEffect(() => {
+    if (castPhase !== 'dwell') return undefined;
+    const timer = setTimeout(() => setCastPhase('up'), CONFIG.CAST_DWELL_S * 1000);
+    return () => clearTimeout(timer);
+  }, [castPhase]);
 
-  // 120-Second Automated Executive Mission Tour (Presentation Mode)
-  const [isTourRunning, setIsTourRunning] = useState(false);
-  const [tourSeconds, setTourSeconds] = useState(0);
-  const [tourCaption, setTourCaption] = useState('');
-
-  // Team SIH-26065 Details Modal State
-  const [showTeamModal, setShowTeamModal] = useState(false);
-
-  // Unified Control Deck Minimized/Contracted State
-  const [isDeckMinimized, setIsDeckMinimized] = useState(true);
-
-  // Reset Preferences to Factory Defaults (Problem 9)
-  const handleResetDefaults = () => {
-    setRegionWeathers({
-      prydz_bay_miz: {
-        waveHeightScale: POLAR_REGIONS.prydz_bay_miz.seaPhysics.waveHeightMult,
-        foamIntensity: POLAR_REGIONS.prydz_bay_miz.seaPhysics.foamIntensity,
-        iceFloeDensity: POLAR_REGIONS.prydz_bay_miz.seaPhysics.iceFloeDensity
-      },
-      bharati_station: {
-        waveHeightScale: POLAR_REGIONS.bharati_station.seaPhysics.waveHeightMult,
-        foamIntensity: POLAR_REGIONS.bharati_station.seaPhysics.foamIntensity,
-        iceFloeDensity: POLAR_REGIONS.bharati_station.seaPhysics.iceFloeDensity
-      }
-    });
-    setVfxSettings({
-      bloom: true,
-      bloomStrength: 0.65,
-      volumetricRays: true
-    });
-    setActiveSeason('summer');
-    setIsAutoSeasonCycle(false);
+  const startCast = () => {
+    if (sceneInfoRef.current?.castAllowed) setCastPhase((phase) => (phase === 'idle' ? 'down' : phase));
   };
 
-  // Panel Isolation Handlers (Problem 4: Only ONE panel open at once)
-  const handleToggleSidebar = () => {
-    setSidebarOpen(prev => {
-      const next = !prev;
-      if (next) {
-        setSelectedSubsystem(null);
-        setShowTeamModal(false);
-      }
-      return next;
-    });
+  let podState = 'moving';
+  if (castPhase !== 'idle') podState = castPhase;
+  else if (lineOut < 0.005) podState = 'stowed';
+  else if (Math.abs(lineOut - CONFIG.LINE_MEASURING_M) < 0.005) podState = 'measuring';
+
+  // ── Lens ──
+  const [cameraPreset, setCameraPreset] = useState(initialView);
+  const [explodedView, setExplodedView] = useState(false);
+  const [isFollowingCTD, setIsFollowingCTD] = useState(false);
+  const [sealBreachData, setSealBreachData] = useState({ isBreaching: false, sealDepth: 20 });
+
+  const handleCameraChange = (preset) => {
+    setCameraPreset(preset);
+    setExplodedView(false);
+    setIsFollowingCTD(preset === 'ctd');
   };
 
-  const handleSelectSubsystem = (subId) => {
-    setSelectedSubsystem(subId);
-    if (subId) {
-      setSidebarOpen(false);
-      setShowTeamModal(false);
+  // ── Picture ──
+  const [vfxSettings, setVfxSettings] = useState(() => ({ vignette: true, toneMapping: 'aces', quality: savedQuality() }));
+  const setQuality = (tier) => {
+    setVfxSettings((previous) => ({ ...previous, quality: tier }));
+    try {
+      localStorage.setItem('dhruva_quality_tier', tier);
+    } catch {
+      // Not kept: the next visit starts on "high" again.
     }
   };
 
-  const handleOpenTeamModal = () => {
-    setShowTeamModal(true);
-    setSelectedSubsystem(null);
-    setSidebarOpen(false);
-  };
-
-  // Onboarding Tutorial & Non-Annoying Welcome Invite State
+  // ── Panels: one at a time ──
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
   const [showTutorialModal, setShowTutorialModal] = useState(false);
   const [showTutorialInvite, setShowTutorialInvite] = useState(false);
 
-  // Check if first-time visitor with a polite 2.5s delay (doesn't interrupt initial render)
+  const handleToggleSidebar = () => {
+    setSidebarOpen((previous) => !previous);
+    setShowTeamModal(false);
+  };
+  const handleOpenTeamModal = () => {
+    setShowTeamModal(true);
+    setSidebarOpen(false);
+  };
+  const handleResetDefaults = () => {
+    setRegionWeathers({
+      prydz_bay_miz: regionSliders(POLAR_REGIONS.prydz_bay_miz),
+      bharati_station: regionSliders(POLAR_REGIONS.bharati_station),
+    });
+    setVfxSettings((previous) => ({ ...previous, vignette: true, toneMapping: 'aces' }));
+  };
+
+  // A first-time visitor is offered the guide, a moment after the picture has appeared.
   useEffect(() => {
     try {
-      const hasOnboarded = localStorage.getItem('dhruva_setu_onboarded_v2');
-      if (!hasOnboarded) {
+      if (!localStorage.getItem('dhruva_setu_onboarded_v2')) {
         const timer = setTimeout(() => setShowTutorialInvite(true), 2500);
         return () => clearTimeout(timer);
       }
-    } catch (e) {
-      // ignore storage access errors
+    } catch {
+      // No storage: no invitation.
     }
+    return undefined;
   }, []);
 
-  // Easter Egg 2: Secret Gold Medal Evaluator Modal (typed 's-i-h')
-  const [showGoldMedalModal, setShowGoldMedalModal] = useState(false);
-  const keySequenceRef = useRef([]);
+  // ── Slide show ──
+  const [isTourRunning, setIsTourRunning] = useState(false);
+  const [tourSeconds, setTourSeconds] = useState(0);
+  const seasonBeforeTour = useRef(null);
+  const slideIndex = isTourRunning ? Math.min(SLIDES.length - 1, Math.floor(tourSeconds / SLIDE_SECONDS)) : -1;
 
-  // Easter Egg 4: Benthic Dive Record Toast
-  const [benthicToast, setBenthicToast] = useState(null);
-  const toastTimeoutRef = useRef(null);
-
-  // Secret Key Sequence Listener ('s' -> 'i' -> 'h') & Keyboard Shortcuts
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      // Don't capture if user is typing in an input
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-
-      const key = e.key.toLowerCase();
-      if (key === 'escape') {
-        if (showTutorialModal) setShowTutorialModal(false);
-        if (isTourRunning) setIsTourRunning(false);
-        if (showGoldMedalModal) setShowGoldMedalModal(false);
-        if (showTeamModal) setShowTeamModal(false);
-        if (sidebarOpen) setSidebarOpen(false);
-        if (selectedSubsystem) setSelectedSubsystem(null);
-        return;
-      }
-
-      // Help / Tutorial shortcut ('?' or 'h')
-      if (key === '?' || key === 'h') {
-        setShowTutorialModal(prev => !prev);
-        setShowTutorialInvite(false);
-        return;
-      }
-
-      keySequenceRef.current = [...keySequenceRef.current.slice(-5), key];
-      const seq = keySequenceRef.current.join('');
-      if (seq.includes('sih')) {
-        setShowGoldMedalModal(true);
-        keySequenceRef.current = [];
-      }
-
-      // Quick Camera & Subsystem Part Shortcuts
-      // A view chosen with a key goes the same way as one chosen with the mouse: it also closes the
-      // hull and lets the camera go from the pod. (Setting the view alone left both as they were.)
-      const viewOfKey = {
-        1: 'wide', 2: 'buoy', 3: 'electronics_a', 4: 'electronics', 5: 'electronics_c', 6: 'ctd', 7: 'seal',
-        a: 'electronics_a', b: 'electronics', c: 'electronics_c'
-      }[key];
-      if (viewOfKey && !e.ctrlKey && !e.metaKey && !e.altKey) handleCameraChange(viewOfKey);
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isTourRunning, showGoldMedalModal, showTeamModal, sidebarOpen, selectedSubsystem, setCameraPreset]);
-
-  // Check for deep benthic dive record (Easter Egg 4)
-  useEffect(() => {
-    if (sealBreachData.sealDepth >= 160 && !benthicToast) {
-      setBenthicToast("🦭 WEDDELL SEAL BENTHIC RECORD: 184m Dive depth reached! Deep MCDW boundary layer profile logged.");
-      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-      toastTimeoutRef.current = setTimeout(() => {
-        setBenthicToast(null);
-      }, 7000);
-    }
-  }, [sealBreachData.sealDepth, benthicToast]);
-
-  // 120-Second Mission Demo Tour Step Machine (6 Phases x 20s each)
-  useEffect(() => {
-    if (!isTourRunning) return;
-
+    if (!isTourRunning) return undefined;
     const timer = setInterval(() => {
-      setTourSeconds(prev => {
-        const next = prev + 1;
-        if (next >= 120) {
+      setTourSeconds((previous) => {
+        if (previous + 1 >= TOUR_SECONDS) {
           setIsTourRunning(false);
-          setTourCaption('120s Executive Mission Demonstration Complete.');
           return 0;
         }
-
-        // Phase 1: 0 - 20s -> Front Panoramic Vista of Prydz Bay Marginal Ice Zone
-        if (next <= 20) {
-          if (activeRegionId !== 'prydz_bay_miz') setActiveRegionId('prydz_bay_miz');
-          setCameraPreset('wide');
-          setIsFollowingCTD(false);
-          setTourCaption("Phase 1/6 [0-20s]: Panoramic Overview of Prydz Bay Marginal Ice Zone. Polar boundary layer & Gerstner wave synthesis.");
-        }
-        // Phase 2: 21 - 40s -> Surface Spar Buoy & 6-DOF Mooring Hydrodynamics
-        else if (next <= 40) {
-          setCameraPreset('buoy');
-          setIsFollowingCTD(false);
-          setTourCaption("Phase 2/6 [21-40s]: The buoy in the Southern Ocean current. 6-DOF Stokes drift, Kevlar catenary mooring & clump anchor stability.");
-        }
-        // Phase 3: 41 - 60s -> Internal Avionics Bay Inspection & ₹20K Student BOM
-        else if (next <= 60) {
-          setCameraPreset('electronics');
-          setIsFollowingCTD(false);
-          setTourCaption("Phase 3/6 [41-60s]: Internal Electronics Bay inspection. ESP32-S3 dual core, SX1278 LoRa telemetry, MPPT solar harvester & ₹20K BOM compliance.");
-        }
-        // Phase 4: 61 - 80s -> Autonomous CTD Profiler Halocline Descent
-        else if (next <= 80) {
-          setCameraPreset('ctd');
-          setIsFollowingCTD(true);
-          setCurrentDepth(75.0);
-          setTourCaption("Phase 4/6 [61-80s]: Sub-surface CTD profiler halocline sounding. Live temperature, salinity, sound velocity & depth density profiles.");
-        }
-        // Phase 5: 81 - 100s -> Bharati Antarctic Research Station Telemetry Link
-        else if (next <= 100) {
-          if (activeRegionId !== 'bharati_station') setActiveRegionId('bharati_station');
-          setCameraPreset('station');
-          setIsFollowingCTD(false);
-          setTourCaption("Phase 5/6 [81-100s]: Bharati Antarctic Research Station telemetry downlink & Weddell seal biologger acoustic relay network.");
-        }
-        // Phase 6: 101 - 120s -> Benthic Clump Anchor & Epibenthos Diagnostics
-        else {
-          setCameraPreset('anchor');
-          setIsFollowingCTD(false);
-          setCurrentDepth(0);
-          setTourCaption("Phase 6/6 [101-120s]: Benthic seabed anchor & biofouled clump diagnostics. Antifouling para-aramid tether on the sea floor at 220 m.");
-        }
-
-        return next;
+        return previous + 1;
       });
     }, 1000);
-
     return () => clearInterval(timer);
-  }, [isTourRunning, activeRegionId]);
+  }, [isTourRunning]);
 
-  const handleStartTour = () => {
-    setIsTourRunning(true);
-    setTourSeconds(0);
-    setActiveRegionId('prydz_bay_miz');
+  // Each slide sets the scene it speaks of.
+  useEffect(() => {
+    if (slideIndex < 0) return undefined;
+    const slide = SLIDES[slideIndex];
+    if (slide.place) setActiveRegionId(slide.place);
+    if (slide.season) setActiveSeason(slide.season);
+    setExplodedView(false);
+    setCameraPreset(slide.view);
+    setIsFollowingCTD(slide.view === 'ctd');
+    if (!slide.cast) return undefined;
+    // The cast starts once the scene of the slide has been drawn and the pod is out of its tube.
+    const timer = setTimeout(startCast, 2200);
+    return () => clearTimeout(timer);
+  }, [slideIndex]);
+
+  // When the slides end, the visitor gets the season of the visit back.
+  useEffect(() => {
+    if (isTourRunning || !seasonBeforeTour.current) return;
+    setActiveSeason(seasonBeforeTour.current);
+    seasonBeforeTour.current = null;
     setCameraPreset('wide');
     setIsFollowingCTD(false);
-    setCurrentDepth(0);
-    // Close any open panels
-    setSelectedSubsystem(null);
+  }, [isTourRunning]);
+
+  const handleStartTour = () => {
+    seasonBeforeTour.current = activeSeason;
     setSidebarOpen(false);
     setShowTeamModal(false);
-    setTourCaption("Phase 1/6 [0-20s]: Front Panoramic Overview of Prydz Bay Marginal Ice Zone. Real-time Gerstner wave synthesis & polar boundary layer.");
+    setShowTutorialModal(false);
+    setIsAutoSeasonCycle(false);
+    setTourSeconds(0);
+    setIsTourRunning(true);
   };
-
   const handleExitTour = () => {
     setIsTourRunning(false);
     setTourSeconds(0);
   };
+  const handleGoToSlide = (index) => {
+    setTourSeconds(Math.max(0, Math.min(SLIDES.length - 1, index)) * SLIDE_SECONDS);
+  };
 
-  // Direct Slide Navigation in Presentation Mode (Problem 2)
-  const handleGoToSlide = (slideIdx) => {
-    const targetSeconds = Math.max(0, Math.min(5, slideIdx)) * 20;
-    setTourSeconds(targetSeconds);
-    switch (slideIdx) {
-      case 0:
-        setActiveRegionId('prydz_bay_miz');
-        setCameraPreset('wide');
-        setIsFollowingCTD(false);
-        break;
-      case 1:
-        setCameraPreset('buoy');
-        setIsFollowingCTD(false);
-        break;
-      case 2:
-        setCameraPreset('electronics');
-        setIsFollowingCTD(false);
-        break;
-      case 3:
-        setCameraPreset('ctd');
-        setIsFollowingCTD(true);
-        setCurrentDepth(75.0);
-        break;
-      case 4:
-        setActiveRegionId('bharati_station');
-        setCameraPreset('station');
-        setIsFollowingCTD(false);
-        break;
-      case 5:
-        setCameraPreset('anchor');
-        setIsFollowingCTD(false);
-        setCurrentDepth(0);
-        break;
-      default:
-        break;
+  // ── Keys ──
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+      const key = event.key.toLowerCase();
+      if (key === 'escape') {
+        setShowTutorialModal(false);
+        setIsTourRunning(false);
+        setShowTeamModal(false);
+        setSidebarOpen(false);
+        return;
+      }
+      if (key === '?' || key === 'h') {
+        setShowTutorialModal((previous) => !previous);
+        setShowTutorialInvite(false);
+        return;
+      }
+      // A view chosen with a key goes the same way as one chosen with the mouse: it also closes the
+      // hull and lets the camera go from the pod.
+      const viewOfKey = { 1: 'wide', 2: 'buoy', 3: 'lid', 4: 'electronics', 5: 'keel', 6: 'ctd', 7: 'seal' }[key];
+      if (viewOfKey && !event.ctrlKey && !event.metaKey && !event.altKey && !isTourRunning) handleCameraChange(viewOfKey);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTourRunning]);
+
+  // ── Hooks for the test scripts (scripts/review.mjs, scripts/smoke.mjs) ──
+  useEffect(() => {
+    window.__debug = {
+      ...(window.__debug || {}),
+      setView: (name) => handleCameraChange(VIEW_NAMES[String(name).toLowerCase()] || name),
+      setSeason: (name) => {
+        if (SEASONS.includes(String(name).toLowerCase())) setActiveSeason(String(name).toLowerCase());
+      },
+      setArea: (name) => setActiveRegionId(String(name).toLowerCase().startsWith('bharati') ? 'bharati_station' : 'prydz_bay_miz'),
+      setQuality: (tier) => {
+        if (['low', 'medium', 'high'].includes(String(tier).toLowerCase())) setQuality(String(tier).toLowerCase());
+      },
+      setToneMapping: (name) => {
+        if (['aces', 'agx'].includes(String(name).toLowerCase())) setVfxSettings((previous) => ({ ...previous, toneMapping: String(name).toLowerCase() }));
+      },
+      freezeTime: (freeze = true, at = 10.0) => window.__debugVFX?.freezeTime(freeze, at),
+      cast: startCast,
+      openHull: (open = true) => {
+        setExplodedView(open);
+        setCameraPreset(open ? 'opened' : 'buoy');
+      },
+      getSceneInfo: () => sceneInfoRef.current,
+    };
+    if (urlParams?.get('freeze') === 'true' || urlParams?.get('freeze') === '1') {
+      setTimeout(() => window.__debug?.freezeTime(true, 10.0), 50);
     }
-  };
-
-  // Camera preset handler
-  const handleCameraChange = (preset) => {
-    setCameraPreset(preset);
-    setExplodedView(false);
-    if (preset === 'ctd') {
-      setIsFollowingCTD(true);
-    } else {
-      setIsFollowingCTD(false);
-    }
-  };
-
-  const handleDisengageCTDCam = () => {
-    setIsFollowingCTD(false);
-  };
-
-  const handleEngageCTDCam = () => {
-    setCameraPreset('ctd');
-    setIsFollowingCTD(true);
-  };
-
-  const regionsList = Object.values(POLAR_REGIONS);
-
-  // Hardware Subsystems for Inspector Drawer
-  const subsystemsList = [
-    { id: 'esp32', label: 'ESP32-S3 Dual Core', role: 'Telemetry Controller', icon: Cpu },
-    { id: 'mooring', label: 'Aramid Mooring & Anchor', role: 'Stationkeeping & Standoff', icon: Anchor },
-    { id: 'lora', label: 'LoRa SX1278 (433MHz)', role: 'Long-Range RF Uplink', icon: Radio },
-    { id: 'ctd', label: 'Autonomous CTD Profiler', role: 'Sub-surface Oceanographic Package', icon: Waves },
-    { id: 'solar', label: 'PET Solar Photovoltaic', role: 'Perpetual Energy Harvest', icon: Sun },
-    { id: 'slipring', label: 'Waterproof Slip Ring', role: 'Continuous Cable Rotation', icon: Anchor },
-    { id: 'seal', label: 'Biologger Tag Link', role: 'Layer 2 Marine Relay', icon: Radio }
-  ];
+  }, []);
+  useEffect(() => {
+    window.__debug.getPod = () => ({ lineOut, castPhase, podState });
+  }, [lineOut, castPhase, podState]);
 
   return (
     <div className="app-container">
-      {/* WebGL 3D VFX Layer */}
       <VFXScene
-        currentDepth={currentDepth}
+        currentDepth={lineOut}
         cameraPreset={cameraPreset}
         explodedView={explodedView}
         vfxSettings={vfxSettings}
         activeRegion={activeRegion}
         seaControls={activeWeather}
         season={activeSeason}
-        onSelectComponent={setSelectedSubsystem}
         onSealBreachUpdate={setSealBreachData}
+        onSceneChange={setSceneInfo}
         isFollowingCTD={isFollowingCTD}
-        onDisengageCTD={handleDisengageCTDCam}
-        heaterState={heaterState}
-        onSetHeaterState={handleSetHeaterState}
-        onResetTrip={handleResetHeaterTrip}
-        onInjectFault={handleInjectHeaterFault}
+        onDisengageCTD={() => setIsFollowingCTD(false)}
         isTourRunning={isTourRunning}
       />
 
-      {/* Clean HUD Overlay Layer */}
       <div className="hud-overlay">
-        {/* Sleek Top Bar with Integrated Region Selector, Team SIH-26065 & 120s Tour Trigger (Hidden in Tour Mode) */}
         {!isTourRunning && (
           <TopBar
-            battery={battery}
-            powerWatts={heaterState.powerWatts + 0.65}
-            solarWatts={solarWatts}
-            isBreaching={sealBreachData.isBreaching}
+            sceneInfo={sceneInfo}
             activeRegion={activeRegion}
-            regionsList={regionsList}
-            onSelectRegion={handleSelectRegion}
+            regionsList={Object.values(POLAR_REGIONS)}
+            onSelectRegion={setActiveRegionId}
             sidebarOpen={sidebarOpen}
             onToggleSidebar={handleToggleSidebar}
             onStartTour={handleStartTour}
-            isTourRunning={isTourRunning}
-            tourSeconds={tourSeconds}
-            onExitTour={handleExitTour}
             activeSeason={activeSeason}
             onChangeSeason={setActiveSeason}
             isAutoSeasonCycle={isAutoSeasonCycle}
-            onToggleAutoSeason={() => setIsAutoSeasonCycle(prev => !prev)}
+            onToggleAutoSeason={() => setIsAutoSeasonCycle((previous) => !previous)}
             onOpenTeamDetails={handleOpenTeamModal}
             qualityTier={vfxSettings.quality || 'high'}
-            heaterState={heaterState}
-            onSelectPart={handleSelectPart}
             onToggleQuality={() => {
               const tiers = ['high', 'medium', 'low'];
-              const currentIdx = tiers.indexOf(vfxSettings.quality || 'high');
-              const nextTier = tiers[(currentIdx + 1) % tiers.length];
-              const updated = { ...vfxSettings, quality: nextTier };
-              setVfxSettings(updated);
-              try {
-                localStorage.setItem('dhruva_quality_tier', nextTier);
-              } catch {}
+              setQuality(tiers[(tiers.indexOf(vfxSettings.quality || 'high') + 1) % tiers.length]);
             }}
           />
         )}
 
-        {/* 120-Second Executive Mission Tour Presentation Mode (Full Focus MS PowerPoint Style) */}
         {isTourRunning && (
           <TourPresentationOverlay
             tourSeconds={tourSeconds}
             onExitTour={handleExitTour}
-            currentDepth={currentDepth}
             activeRegion={activeRegion}
+            sceneLine={sceneInfo?.line || ''}
             onGoToSlide={handleGoToSlide}
           />
         )}
 
-        {/* Benthic Dive Record Toast Notification (Easter Egg 4) */}
-        {benthicToast && !isTourRunning && (
-          <div
-            style={{
-              position: 'fixed',
-              top: '80px',
-              right: '24px',
-              zIndex: 100,
-              background: 'linear-gradient(135deg, rgba(14, 30, 40, 0.95), rgba(18, 25, 34, 0.95))',
-              border: '1px solid rgba(159, 211, 230, 0.5)',
-              boxShadow: '0 8px 30px rgba(0,0,0,0.7), 0 0 20px rgba(159, 211, 230, 0.2)',
-              borderRadius: '8px',
-              padding: '12px 18px',
-              maxWidth: '380px',
-              color: '#e0f2fe',
-              fontSize: '11px',
-              lineHeight: '1.5',
-              backdropFilter: 'blur(12px)',
-              animation: 'slideDown 0.4s ease'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <span style={{ fontWeight: 700, color: '#9fd3e6', letterSpacing: '0.04em' }}>
-                BENTHIC DIVE LOGGED
-              </span>
-              <button
-                onClick={() => setBenthicToast(null)}
-                style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '2px' }}
-              >
-                ✕
-              </button>
-            </div>
-            <div>{benthicToast}</div>
-          </div>
-        )}
-
-        {/* Floating Welcome Tutorial Invite (First-time visitors, non-blocking & dismissible) */}
         {showTutorialInvite && !showTutorialModal && !isTourRunning && (
           <div className="tutorial-invite-pill glass-panel">
             <div className="invite-text-block">
-              <Sparkles size={14} className="accent-cyan" />
-              <span>New to Dhruva Setu Simulator?</span>
+              <Sparkles size={14} />
+              <span>First time here?</span>
             </div>
             <div className="invite-btn-group">
               <button
@@ -723,7 +386,7 @@ export default function App() {
                   setShowTutorialInvite(false);
                 }}
               >
-                30s Tour
+                A short guide
               </button>
               <button
                 type="button"
@@ -732,9 +395,12 @@ export default function App() {
                   setShowTutorialInvite(false);
                   try {
                     localStorage.setItem('dhruva_setu_onboarded_v2', 'true');
-                  } catch (e) {}
+                  } catch {
+                    // Not kept: the invitation comes again next time.
+                  }
                 }}
-                title="Dismiss Tour Invitation"
+                title="No, thank you"
+                aria-label="No, thank you"
               >
                 <X size={13} />
               </button>
@@ -742,61 +408,52 @@ export default function App() {
           </div>
         )}
 
-        {/* Clean, Icon-First Unified Bottom Control Deck */}
         <UnifiedControlDeck
-          currentDepth={currentDepth}
-          onChangeDepth={setCurrentDepth}
-          isAutoProfiling={isAutoProfiling}
-          onToggleAutoProfile={() => setIsAutoProfiling(prev => !prev)}
-          activeRegion={activeRegion}
+          lineOut={lineOut}
+          podState={podState}
+          season={activeSeason}
+          sceneInfo={sceneInfo}
+          onCast={startCast}
           cameraPreset={cameraPreset}
           onChangeCamera={handleCameraChange}
           explodedView={explodedView}
-          onToggleExploded={(exp) => {
+          onToggleExploded={(open) => {
             // The hull opens where it floats; it is best seen from above the lid.
-            setExplodedView(exp);
-            setCameraPreset(exp ? 'opened' : 'buoy');
+            setExplodedView(open);
+            setCameraPreset(open ? 'opened' : 'buoy');
+            setIsFollowingCTD(false);
           }}
           sealBreachData={sealBreachData}
           isFollowingCTD={isFollowingCTD}
-          onDisengageCTD={handleDisengageCTDCam}
-          onEngageCTD={handleEngageCTDCam}
-          activeSeason={activeSeason}
-          onChangeSeason={setActiveSeason}
-          isAutoSeasonCycle={isAutoSeasonCycle}
-          onToggleAutoSeason={() => setIsAutoSeasonCycle(prev => !prev)}
-          isMinimizedProp={isDeckMinimized}
-          onToggleMinimize={() => setIsDeckMinimized(prev => !prev)}
-          onContractDeck={() => setIsDeckMinimized(true)}
+          onDisengageCTD={() => setIsFollowingCTD(false)}
+          onEngageCTD={() => {
+            setCameraPreset('ctd');
+            setIsFollowingCTD(true);
+          }}
           isTourRunning={isTourRunning}
         />
 
-        {/* Observatory Preferences & Sea Physics Drawer (Hardware Inspector removed, Default Mode added) */}
         {sidebarOpen && (
           <>
             <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} />
-            <aside className="sidebar-drawer glass-panel">
+            <aside className="sidebar-drawer glass-panel" aria-label="Settings">
               <div className="drawer-header-row">
                 <div className="drawer-title">
-                  <Sliders size={16} className="accent-cyan" />
-                  <span>OBSERVATORY PREFERENCES</span>
+                  <Sliders size={16} />
+                  <span>Settings</span>
                 </div>
-                <button
-                  className="drawer-close-btn"
-                  onClick={() => setSidebarOpen(false)}
-                >
+                <button type="button" className="drawer-close-btn" onClick={() => setSidebarOpen(false)} aria-label="Close the settings">
                   <X size={18} />
                 </button>
               </div>
 
-              {/* Sea Physics Section */}
               <div className="sidebar-section">
-                <h4 className="sidebar-section-title">SEA SURFACE & POLAR PHYSICS ({activeRegion.shortName})</h4>
-                
+                <h4 className="sidebar-section-title">The sea in the picture</h4>
+
                 <div className="sidebar-slider-item">
                   <div className="sidebar-slider-header">
-                    <span>Wave Amplitude</span>
-                    <span className="mono-readout accent-cyan">{activeWeather.waveHeightScale.toFixed(2)}x</span>
+                    <span>Height of the waves</span>
+                    <span className="mono-readout">× {activeWeather.waveHeightScale.toFixed(2)}</span>
                   </div>
                   <input
                     type="range"
@@ -804,15 +461,16 @@ export default function App() {
                     max="2.5"
                     step="0.05"
                     value={activeWeather.waveHeightScale}
-                    onChange={(e) => updateActiveWeather('waveHeightScale', parseFloat(e.target.value))}
+                    onChange={(event) => updateActiveWeather('waveHeightScale', parseFloat(event.target.value))}
                     className="sidebar-slider"
+                    aria-label="Height of the waves"
                   />
                 </div>
 
                 <div className="sidebar-slider-item">
                   <div className="sidebar-slider-header">
-                    <span>Crest Foam Intensity</span>
-                    <span className="mono-readout accent-amber">{(activeWeather.foamIntensity * 100).toFixed(0)}%</span>
+                    <span>Foam on the crests</span>
+                    <span className="mono-readout">{(activeWeather.foamIntensity * 100).toFixed(0)} %</span>
                   </div>
                   <input
                     type="range"
@@ -820,15 +478,16 @@ export default function App() {
                     max="2.0"
                     step="0.05"
                     value={activeWeather.foamIntensity}
-                    onChange={(e) => updateActiveWeather('foamIntensity', parseFloat(e.target.value))}
+                    onChange={(event) => updateActiveWeather('foamIntensity', parseFloat(event.target.value))}
                     className="sidebar-slider"
+                    aria-label="Foam on the crests"
                   />
                 </div>
 
                 <div className="sidebar-slider-item">
                   <div className="sidebar-slider-header">
-                    <span>Pack Ice Floe Density</span>
-                    <span className="mono-readout accent-green">{(activeWeather.iceFloeDensity * 100).toFixed(0)}%</span>
+                    <span>Ice in the picture</span>
+                    <span className="mono-readout">{(activeWeather.iceFloeDensity * 100).toFixed(0)} %</span>
                   </div>
                   <input
                     type="range"
@@ -836,45 +495,32 @@ export default function App() {
                     max="1.0"
                     step="0.05"
                     value={activeWeather.iceFloeDensity}
-                    onChange={(e) => updateActiveWeather('iceFloeDensity', parseFloat(e.target.value))}
+                    onChange={(event) => updateActiveWeather('iceFloeDensity', parseFloat(event.target.value))}
                     className="sidebar-slider"
+                    aria-label="Ice in the picture"
                   />
                 </div>
+                <p className="sidebar-default-desc">
+                  These three change the picture only. The state of the buoy follows the scene of the visit and its season.
+                </p>
               </div>
 
-              {/* VFX & Rendering Section */}
               <div className="sidebar-section">
-                <h4 className="sidebar-section-title">OPTICAL RENDER ENGINE</h4>
+                <h4 className="sidebar-section-title">The picture</h4>
 
-                {/* Quality Tiers */}
-                <div className="sidebar-slider-item" style={{ marginBottom: '14px' }}>
+                <div className="sidebar-slider-item">
                   <div className="sidebar-slider-header">
-                    <span>Performance Tier</span>
-                    <span className="mono-readout font-bold uppercase accent-cyan">{vfxSettings.quality || 'HIGH'}</span>
+                    <span>Quality</span>
+                    <span className="mono-readout">{vfxSettings.quality || 'high'}</span>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginTop: '6px' }}>
+                  <div className="sidebar-choice-row">
                     {['low', 'medium', 'high'].map((tier) => (
                       <button
                         key={tier}
                         type="button"
-                        onClick={() => {
-                          const updated = { ...vfxSettings, quality: tier };
-                          setVfxSettings(updated);
-                          try {
-                            localStorage.setItem('dhruva_quality_tier', tier);
-                          } catch {}
-                        }}
-                        style={{
-                          padding: '6px 8px',
-                          fontSize: '11px',
-                          fontWeight: '600',
-                          borderRadius: '4px',
-                          border: vfxSettings.quality === tier ? '1px solid #9fd3e6' : '1px solid rgba(255,255,255,0.1)',
-                          background: vfxSettings.quality === tier ? 'rgba(159, 211, 230, 0.18)' : 'rgba(18, 25, 34, 0.6)',
-                          color: vfxSettings.quality === tier ? '#9fd3e6' : '#94a3b8',
-                          cursor: 'pointer',
-                          textTransform: 'uppercase'
-                        }}
+                        className={`sidebar-choice ${(vfxSettings.quality || 'high') === tier ? 'is-current' : ''}`}
+                        aria-pressed={(vfxSettings.quality || 'high') === tier}
+                        onClick={() => setQuality(tier)}
                       >
                         {tier}
                       </button>
@@ -882,54 +528,40 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Tone Mapping */}
-                <div className="sidebar-slider-item" style={{ marginBottom: '14px' }}>
+                <div className="sidebar-slider-item">
                   <div className="sidebar-slider-header">
-                    <span>Color Tone Mapping</span>
-                    <span className="mono-readout uppercase">{vfxSettings.toneMapping || 'ACES'}</span>
+                    <span>Tone of the colours</span>
+                    <span className="mono-readout">{vfxSettings.toneMapping === 'agx' ? 'AgX' : 'ACES'}</span>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginTop: '6px' }}>
-                    {['aces', 'agx'].map((tm) => (
+                  <div className="sidebar-choice-row">
+                    {[['aces', 'Filmic (ACES)'], ['agx', 'Soft (AgX)']].map(([id, label]) => (
                       <button
-                        key={tm}
+                        key={id}
                         type="button"
-                        onClick={() => setVfxSettings({ ...vfxSettings, toneMapping: tm })}
-                        style={{
-                          padding: '6px 8px',
-                          fontSize: '11px',
-                          fontWeight: '600',
-                          borderRadius: '4px',
-                          border: (vfxSettings.toneMapping || 'aces') === tm ? '1px solid #f59e0b' : '1px solid rgba(255,255,255,0.1)',
-                          background: (vfxSettings.toneMapping || 'aces') === tm ? 'rgba(245, 158, 11, 0.18)' : 'rgba(18, 25, 34, 0.6)',
-                          color: (vfxSettings.toneMapping || 'aces') === tm ? '#f59e0b' : '#94a3b8',
-                          cursor: 'pointer',
-                          textTransform: 'uppercase'
-                        }}
+                        className={`sidebar-choice ${(vfxSettings.toneMapping || 'aces') === id ? 'is-current' : ''}`}
+                        aria-pressed={(vfxSettings.toneMapping || 'aces') === id}
+                        onClick={() => setVfxSettings((previous) => ({ ...previous, toneMapping: id }))}
                       >
-                        {tm === 'aces' ? 'ACES Filmic' : 'AgX Polar'}
+                        {label}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Optical Vignette & Film Grain */}
                 <label className="sidebar-toggle-row">
-                  <span>Cine Vignette & Film Grain</span>
+                  <span>Dark corners and film grain</span>
                   <input
                     type="checkbox"
                     checked={vfxSettings.vignette !== false}
-                    onChange={() => setVfxSettings({ ...vfxSettings, vignette: !(vfxSettings.vignette !== false) })}
+                    onChange={() => setVfxSettings((previous) => ({ ...previous, vignette: !(previous.vignette !== false) }))}
                   />
                 </label>
               </div>
 
-              {/* Quick Onboarding & Tutorial Guide */}
               <div className="sidebar-section">
-                <h4 className="sidebar-section-title">GUIDED ONBOARDING TUTORIAL</h4>
+                <h4 className="sidebar-section-title">Help</h4>
                 <div className="sidebar-default-box">
-                  <p className="sidebar-default-desc">
-                    Re-launch the interactive 5-step simulator walkthrough to inspect polar climate controls, winch profiler, biologger telemetry, and cutaway hardware.
-                  </p>
+                  <p className="sidebar-default-desc">Six things to try, one at a time. Key H opens it as well.</p>
                   <button
                     type="button"
                     className="sidebar-action-btn"
@@ -938,26 +570,19 @@ export default function App() {
                       setShowTutorialModal(true);
                     }}
                   >
-                    <HelpCircle size={14} className="accent-cyan" />
-                    <span>LAUNCH INTERACTIVE TUTORIAL</span>
+                    <HelpCircle size={14} />
+                    <span>Open the short guide</span>
                   </button>
                 </div>
               </div>
 
-              {/* Problem 9: Factory Calibration & Default Mode Section (Hardware Inspector Removed) */}
               <div className="sidebar-section">
-                <h4 className="sidebar-section-title">STANDARDIZED POLAR DEFAULTS</h4>
+                <h4 className="sidebar-section-title">Start again</h4>
                 <div className="sidebar-default-box">
-                  <p className="sidebar-default-desc">
-                    Reset environmental waves, ice pack density, and optical rendering engine to standardized MoES baseline calibration parameters.
-                  </p>
-                  <button
-                    type="button"
-                    className="reset-defaults-btn"
-                    onClick={handleResetDefaults}
-                  >
+                  <p className="sidebar-default-desc">Puts the sliders of the sea and the tone of the picture back as they were.</p>
+                  <button type="button" className="reset-defaults-btn" onClick={handleResetDefaults}>
                     <RotateCcw size={14} />
-                    <span>RESTORE DEFAULT PARAMETERS</span>
+                    <span>Restore the settings</span>
                   </button>
                 </div>
               </div>
@@ -966,85 +591,15 @@ export default function App() {
         )}
       </div>
 
-      {/* Engineering Spec Modal (Isolated: closes when other panels open, focuses camera on inspect click) */}
-      {selectedSubsystem && (
-        <ComponentDetailModal
-          componentId={selectedSubsystem}
-          onClose={() => setSelectedSubsystem(null)}
-          onSelectComponent={handleSelectSubsystem}
-          onFocusCamera={(cam) => handleCameraChange(cam)}
-          onContractDeck={() => setIsDeckMinimized(true)}
-        />
-      )}
+      {showTeamModal && <TeamDetailsModal isOpen={showTeamModal} onClose={() => setShowTeamModal(false)} />}
 
-      {/* Team SIH-26065 Details Modal (Addition One) */}
-      {showTeamModal && (
-        <TeamDetailsModal
-          isOpen={showTeamModal}
-          onClose={() => setShowTeamModal(false)}
-        />
-      )}
-
-      {/* Easter Egg 2: SIH Grand Finale Gold Medalist Evaluation Modal */}
-      {showGoldMedalModal && (
-        <div className="modal-overlay" onClick={() => setShowGoldMedalModal(false)}>
-          <div className="gold-medal-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="gold-medal-banner">
-              <div className="gold-medal-icon">🥇</div>
-              <div className="gold-medal-title">SIH GRAND FINALE GOLD MEDALIST MODE</div>
-              <div className="gold-medal-subtitle">
-                TEAM DHRUVA SETU — PS SIH-26065 // MoES & NCPOR POLAR MANDATE
-              </div>
-            </div>
-
-            <div style={{ fontSize: '11px', color: '#cbd5e1', lineHeight: '1.6', marginBottom: '12px' }}>
-              <strong>Secret Evaluator Keycode Unlocked!</strong> You are viewing raw low-level hardware diagnostics, direct ESP32-S3 register dumps, and real-time sensor calibration matrices running on the embedded telemetry engine:
-            </div>
-
-            <div className="mcu-register-dump">
-              <div>[0x3FF00000] DPORT_PERIP_CLK_EN_REG: 0xFFFFFFFF (ALL CLOCKS ACTIVE)</div>
-              <div>[0x3FF44000] GPIO_OUT_REG: 0x00001840 (LED_SYS=HIGH, LORA_RST=HIGH)</div>
-              <div>[0x3FF5A000] SPI_CMD_REG: 0x00000000 (SX1278 FIFO READY, BW=125kHz, SF=10)</div>
-              <div>[0x3FF68000] I2C0_FIFO_CONF_REG: 0x00000010 (MS5837 DEPTH PRESSURE OK)</div>
-              <div>[ESP32-S3] Free Heap: 284,912 Bytes | Core 0: FreeRTOS Winch Task | Core 1: RF Uplink</div>
-              <div>[HALOCLINE SENSOR] Cell Voltage: 13.24V (4S2P LiFePO4) | Solar Input: 16.4V @ 1.85W</div>
-              <div>[CALIBRATION] Cond C0: 0.04128, Temp Cal T0: -1.82°C, Sound Speed c: 1449.2 m/s</div>
-              <div>[SATELLITE] ISRO Oceansat-3 Pol-Orbit Sync: 104.2° Inclination | Beam SNR: +18.4 dB</div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button
-                className="disengage-cam-btn"
-                style={{ background: 'rgba(245, 158, 11, 0.2)', borderColor: 'rgba(245, 158, 11, 0.6)', color: '#fde68a' }}
-                onClick={() => setShowGoldMedalModal(false)}
-              >
-                Close Diagnostics [Esc]
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Interactive Guided Simulation Tutorial Mode (Live 3D Action & Feedback + Finale Slideshow Hand-off) */}
       <OnboardingTutorial
-        isOpen={showTutorialModal}
+        isOpen={showTutorialModal && !isTourRunning}
         onClose={() => setShowTutorialModal(false)}
-        currentDepth={currentDepth}
-        onChangeDepth={setCurrentDepth}
-        cameraPreset={cameraPreset}
         onChangeCamera={handleCameraChange}
-        activeSeason={activeSeason}
         onChangeSeason={setActiveSeason}
-        isAutoProfiling={isAutoProfiling}
-        onToggleAutoProfile={() => setIsAutoProfiling(prev => !prev)}
-        sealBreachData={sealBreachData}
-        powerWatts={powerWatts}
-        battery={battery}
-        onOpenDeckTab={() => setIsDeckMinimized(false)}
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={handleToggleSidebar}
-        showTeamModal={showTeamModal}
-        onOpenTeamDetails={handleOpenTeamModal}
+        onCast={startCast}
+        sceneInfo={sceneInfo}
         onStartSlideshow={handleStartTour}
       />
     </div>

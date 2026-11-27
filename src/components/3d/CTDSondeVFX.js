@@ -1,24 +1,32 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../constants/config';
 import { MM, revolve, consolidate } from './DhruvaHullVFX';
-import { UNITS_PER_METRE, SEABED_Y } from './sceneScale';
+import { UNITS_PER_METRE } from './sceneScale';
 
 /**
- * The profiling pod and its tether.
+ * The profiling pod and its line.
  *
- * The pod is the Ø60 × 220 mm tube that parks inside the cradle tube of hull DHRUVA-H2.3 and is
- * lowered through the ring keel on its tether. The tether is a chain of 33 points that hangs,
- * trails in the current and swings as a line does; the pod turns to follow its last link.
- * Below it lies the sea floor of the scene, with the stones the ice has dropped on it.
+ * The pod is the Ø60 × 220 mm tube that is stowed inside the cradle tube of hull DHRUVA-H2.3 and is
+ * lowered through the ring keel. It is not designed in detail yet (project file, register G8): what
+ * is drawn is its size, its rounded top and the probes its plan names.
+ *
+ * The line is 0.8 mm braid and carries load only: no power and no data go down it. It is drawn as a
+ * chain of 33 points that hangs, trails in the current and swings as a line does; the pod turns to
+ * follow its last link. While any of the pod is still inside the tube, the tube holds it on the axis
+ * of the hull.
  */
+// The eye for the line is this far above the middle of the pod.
+const EYE = 116 * MM;
+// Line paid out before the top of the pod is clear of the mouth of the tube, in metres.
+const IN_TUBE_M = 0.34;
 export function createCTDSonde() {
   const sondeGroup = new THREE.Group();
   sondeGroup.name = "ctdSondeGroup";
   sondeGroup.position.set(0, -1.06, 0);
 
   // ── The profiling pod: a printed tube Ø60 × 220 mm that parks inside the cradle tube of the hull.
-  // Its middle is the origin of this group; the tether is made fast to the bail on its top,
-  // 0.98 units above the middle. Sizes are in millimetres, as on the hull.
+  // Its middle is the origin of this group; the line is made fast to a small eye on its top.
+  // Sizes are in millimetres, as on the hull.
   const podPaint = new THREE.MeshStandardMaterial({ color: 0xe4e7e5, roughness: 0.45, metalness: 0.0 });
   const podBand = new THREE.MeshStandardMaterial({ color: 0xd9822b, roughness: 0.5, metalness: 0.0 });
   const podSteel = new THREE.MeshStandardMaterial({ color: 0xb4bac0, roughness: 0.3, metalness: 0.9 });
@@ -60,9 +68,9 @@ export function createCTDSonde() {
   // One orange band, so the pod can be seen in dark water and its turning can be read.
   podPart(new THREE.Mesh(revolve([[[30.2, 44], [30.2, 62]]], 40, 0, Math.PI * 2, 0), podBand), 'ctd_sonde', 'ctd_stripe');
 
-  // Bail for the tether.
-  const bail = podPart(new THREE.Mesh(new THREE.TorusGeometry(7 * MM, 1.6 * MM, 8, 20), podSteel), 'ctd_sonde', 'ctd_bail');
-  bail.position.y = 117 * MM;
+  // Eye for the line: small, because the stowed pod stands 8 mm under the winch.
+  const bail = podPart(new THREE.Mesh(new THREE.TorusGeometry(2.6 * MM, 0.9 * MM, 8, 16), podSteel), 'ctd_sonde', 'ctd_bail');
+  bail.position.y = 112.6 * MM;
 
   // Sensor end: three guard posts and a ring keep the probes off the bottom and off the ice.
   const guard = new THREE.Group();
@@ -173,10 +181,11 @@ export function createCTDSonde() {
   });
   const cableMesh = new THREE.Line(cableGeo, cableMat);
 
-  // The tether as a body: a 4 mm line has a width when the lens is close. The thin line above
-  // carries the same points and keeps it visible from far away, where the body is less than a pixel.
-  const ROPE_SIDES = 6;
-  const ROPE_RADIUS = 2 * MM;
+  // The line as a body, at its true 0.8 mm: it has a width when the lens is close. The thin line
+  // above carries the same points and keeps it visible from further off, where the body is less
+  // than a pixel.
+  const ROPE_SIDES = 5;
+  const ROPE_RADIUS = 0.4 * MM;
   const ropePositions = new Float32Array((cableSegments + 1) * ROPE_SIDES * 3);
   const ropeNormals = new Float32Array((cableSegments + 1) * ROPE_SIDES * 3);
   const ropeIndices = [];
@@ -234,55 +243,11 @@ export function createCTDSonde() {
     ropeGeo.attributes.normal.needsUpdate = true;
   }
 
-  // 4. The sea floor of the scene, with the stones the ice has dropped on it
-  const abyssGroup = new THREE.Group();
-  abyssGroup.name = "abyssSoundingGroup";
-
-  // 4B. Authentic Antarctic Benthic Abyssal Seafloor (-48.2m Abyss)
-  const seabedGeo = new THREE.CircleGeometry(150, 48);
-  seabedGeo.rotateX(-Math.PI / 2);
-  const seabedMat = new THREE.MeshStandardMaterial({
-    color: 0x262e36, // silt
-    roughness: 0.96,
-    metalness: 0.08
-  });
-  const seabedMesh = new THREE.Mesh(seabedGeo, seabedMat);
-  seabedMesh.position.set(0, SEABED_Y - 0.02, 0);
-  seabedMesh.receiveShadow = true;
-  abyssGroup.add(seabedMesh);
-
-  // Glacial Erratic Dropstones (Boulders ice-rafted by ancient calved glaciers)
-  const stoneMat = new THREE.MeshStandardMaterial({
-    color: 0x454e57,
-    roughness: 0.92,
-    metalness: 0.0,
-    flatShading: true
-  });
-  const stoneGeo = new THREE.DodecahedronGeometry(1.0, 1);
-  for (let si = 0; si < 14; si++) {
-    const sAng = (si / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-    const sDist = 3.5 + Math.random() * 22.0;
-    const stone = new THREE.Mesh(stoneGeo, stoneMat);
-    const sScaleX = 0.6 + Math.random() * 1.4;
-    const sScaleY = 0.4 + Math.random() * 0.8;
-    const sScaleZ = 0.6 + Math.random() * 1.4;
-    stone.scale.set(sScaleX, sScaleY, sScaleZ);
-    stone.position.set(Math.cos(sAng) * sDist, SEABED_Y + sScaleY * 0.45, Math.sin(sAng) * sDist);
-    stone.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
-    abyssGroup.add(stone);
-  }
-
-  // Freeze static benthic abyss dropstones & anchor mooring matrices
-  abyssGroup.updateMatrixWorld(true);
-  abyssGroup.traverse(obj => {
-    if (obj.isMesh) obj.matrixAutoUpdate = false;
-  });
-
-  // 5. Marks of the cast: one small bead for every two metres the pod has travelled.
+  // 4. Marks of the cast: one small bead for every metre the pod has travelled.
   const trailGroup = new THREE.Group();
-  const maxTrailPoints = 60;
+  const maxTrailPoints = 24;
   const trailMesh = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.09, 10, 8),
+    new THREE.SphereGeometry(0.05, 10, 8),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
     maxTrailPoints,
   );
@@ -303,6 +268,7 @@ export function createCTDSonde() {
   const _tempExit = new THREE.Vector3();
   const _tempDocked = new THREE.Vector3();
   const _tempEyelet = new THREE.Vector3();
+  const _hullDown = new THREE.Vector3();
   let sondeVelX = 0;
   let sondeVelZ = 0;
 
@@ -320,24 +286,11 @@ export function createCTDSonde() {
     sondeGroup,
     cableMesh,
     trailGroup,
-    abyssGroup,
     update: (time, targetDepthMeters, buoyObj, currentFlow = { x: 0.45, z: 0.25 }, delta = 0.016) => {
-      // 1. One Source of Truth: derive position from the buoy's winch exit port
-      let exitPos = _tempExit;
-      let dockedPos = _tempDocked;
-      let buoyQuat = null;
-
-      if (buoyObj && typeof buoyObj.getWinchExitWorldPosition === 'function') {
-        buoyObj.getWinchExitWorldPosition(exitPos);
-        buoyObj.getDockedWorldPosition(dockedPos);
-        buoyQuat = buoyObj.buoyRoot.quaternion;
-      } else if (buoyObj && typeof buoyObj === 'object' && buoyObj.x !== undefined) {
-        exitPos.set(buoyObj.x, buoyObj.y - CONFIG.BUOY_RADIUS_3D - 1.95, buoyObj.z);
-        dockedPos.set(buoyObj.x, buoyObj.y - CONFIG.BUOY_RADIUS_3D - 2.70, buoyObj.z);
-      } else {
-        exitPos.set(0, -CONFIG.BUOY_RADIUS_3D - 1.95, 0);
-        dockedPos.set(0, -CONFIG.BUOY_RADIUS_3D - 2.70, 0);
-      }
+      // 1. Everything hangs from the hull: where the line leaves the drum, and where the pod is stowed.
+      const exitPos = buoyObj.getWinchExitWorldPosition(_tempExit);
+      const dockedPos = buoyObj.getDockedWorldPosition(_tempDocked);
+      const buoyQuat = buoyObj.buoyRoot.quaternion;
 
       const dt = Math.min(Math.max(delta, 0.002), 0.05);
 
@@ -350,19 +303,23 @@ export function createCTDSonde() {
       const perpX = -dirZ;
       const perpZ = dirX;
 
-      // 2. Docked state (0 m): sonde is seated in its cradle and moves rigidly with the buoy
-      if (targetDepthMeters <= 0.05) {
+      // 2. Stowed, or on its way out of the tube: the tube holds the pod on the axis of the hull,
+      // so it moves with the hull, lower by the line that has been paid out.
+      if (targetDepthMeters <= IN_TUBE_M) {
         sondeGroup.position.copy(dockedPos);
         if (buoyQuat) {
           sondeGroup.quaternion.copy(buoyQuat);
+          _hullDown.set(0, -1, 0).applyQuaternion(buoyQuat);
         } else {
           sondeGroup.rotation.set(0, 0, 0);
+          _hullDown.set(0, -1, 0);
         }
+        sondeGroup.position.addScaledVector(_hullDown, Math.max(0, targetDepthMeters) * UNITS_PER_METRE);
         sondeVelX = 0;
         sondeVelZ = 0;
 
         sondeGroup.updateMatrixWorld(true);
-        _tempEyelet.set(0, 0.98, 0).applyMatrix4(sondeGroup.matrixWorld);
+        _tempEyelet.set(0, EYE, 0).applyMatrix4(sondeGroup.matrixWorld);
 
         // Reset all nodes in straight line between exit and eyelet
         for (let i = 0; i < NUM_NODES; i++) {
@@ -382,23 +339,25 @@ export function createCTDSonde() {
         // 3. Deployed state (>0 m):
         // Depth (y) comes from the winch state
         // Depth is drawn at the scale of the hull: one metre of line is 7.8 units.
-        const profilingDrop = Math.min(targetDepthMeters, CONFIG.MAX_DEPTH_METERS) * UNITS_PER_METRE;
+        const profilingDrop = Math.min(targetDepthMeters, CONFIG.LINE_CAST_M) * UNITS_PER_METRE;
         const targetWorldY = dockedPos.y - profilingDrop;
 
         // Decoupled vertical heave dynamics: sonde descends at winch payout speed, damped
         const wanted = (targetWorldY - sondeGroup.position.y) * 0.14;
-        const mostThisFrame = 6.0 * UNITS_PER_METRE * dt; // six metres a second, hauling or paying out
+        const mostThisFrame = 1.5 * UNITS_PER_METRE * dt; // the picture never runs ahead of the winch by more
         sondeGroup.position.y += Math.max(-mostThisFrame, Math.min(mostThisFrame, wanted));
 
         // Decoupled trailing lag under current drag
         // Line out: what is paid out for this depth, plus the short length that runs from the
         // winch down the cradle tube to the bail of the parked pod.
-        const parkedLine = Math.max(0.05, exitPos.y - (dockedPos.y + 0.98));
+        const parkedLine = Math.max(0.05, exitPos.y - (dockedPos.y + EYE));
         const tetherDeployed = (profilingDrop + parkedLine) * 1.01;
         const maxAllowedLag = tetherDeployed * 0.35;
         // Bounded lag: proportional to depth and current speed
         // The pod trails down-current: about six degrees off the plumb line in a 10 cm/s current.
-        const trailOffset = Math.min(maxAllowedLag, profilingDrop * cSpeed * 1.05);
+        // Only the line below the mouth of the tube is free to trail.
+        const freeDrop = Math.max(0, profilingDrop - IN_TUBE_M * UNITS_PER_METRE);
+        const trailOffset = Math.min(maxAllowedLag, freeDrop * cSpeed * 1.05);
 
         const targetX = exitPos.x + dirX * trailOffset;
         const targetZ = exitPos.z + dirZ * trailOffset;
@@ -426,7 +385,7 @@ export function createCTDSonde() {
 
         // Get eyelet world position
         sondeGroup.updateMatrixWorld(true);
-        _tempEyelet.set(0, 0.98, 0).applyMatrix4(sondeGroup.matrixWorld);
+        _tempEyelet.set(0, EYE, 0).applyMatrix4(sondeGroup.matrixWorld);
 
         // Initialize cable nodes if needed
         if (!cableSimInitialized) {
@@ -575,7 +534,7 @@ export function createCTDSonde() {
 
         // Recompute true eyelet world position with the updated orientation and pin final node
         sondeGroup.updateMatrixWorld(true);
-        _tempEyelet.set(0, 0.98, 0).applyMatrix4(sondeGroup.matrixWorld);
+        _tempEyelet.set(0, EYE, 0).applyMatrix4(sondeGroup.matrixWorld);
 
         nodePos[(NUM_NODES - 1) * 3] = _tempEyelet.x;
         nodePos[(NUM_NODES - 1) * 3 + 1] = _tempEyelet.y;
@@ -593,13 +552,15 @@ export function createCTDSonde() {
       updateRope(nodePos, NUM_NODES);
 
       // Real-time Depth HUD Billboard texture refresh
-      if (Math.abs(targetDepthMeters - lastRenderedDepth) > 0.4) {
+      // The label gives the depth of the probes under the surface: the line out, and the 0.17 m
+      // they are already under the level of the sea when the pod is stowed in its dry tube.
+      if (Math.abs(targetDepthMeters - lastRenderedDepth) > 0.08) {
         lastRenderedDepth = targetDepthMeters;
-        renderLabel(targetDepthMeters);
+        renderLabel(targetDepthMeters + 0.17);
         labelTexture.needsUpdate = true;
       }
 
-      const deployed = targetDepthMeters > 0.3;
+      const deployed = targetDepthMeters > IN_TUBE_M + 0.2;
       labelMesh.visible = deployed;
       leaderLine.visible = deployed;
 
@@ -613,13 +574,13 @@ export function createCTDSonde() {
         trailIdx = 0;
         trailShown = false;
       }
-      // One mark every two metres of the cast.
-      if (deployed && Math.abs(sondeGroup.position.y - lastTrailY) > 2 * UNITS_PER_METRE) {
+      // One mark every metre of the cast.
+      if (deployed && Math.abs(sondeGroup.position.y - lastTrailY) > UNITS_PER_METRE) {
         trailShown = true;
         lastTrailY = sondeGroup.position.y;
         _trailMatrix.makeTranslation(sondeGroup.position.x, sondeGroup.position.y, sondeGroup.position.z);
         trailMesh.setMatrixAt(trailIdx, _trailMatrix);
-        const depthRatio = Math.min(1.0, Math.max(0, -sondeGroup.position.y / (CONFIG.MAX_DEPTH_METERS * UNITS_PER_METRE)));
+        const depthRatio = Math.min(1.0, Math.max(0, -sondeGroup.position.y / (CONFIG.LINE_CAST_M * UNITS_PER_METRE)));
         _trailColor.setHSL(0.53 - depthRatio * 0.08, 0.5, 0.72 - depthRatio * 0.2);
         trailMesh.setColorAt(trailIdx, _trailColor);
         trailMesh.instanceMatrix.needsUpdate = true;

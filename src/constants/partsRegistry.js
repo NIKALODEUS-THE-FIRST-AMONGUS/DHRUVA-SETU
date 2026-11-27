@@ -1,285 +1,354 @@
-import { HARDWARE_SPECS } from './hardwareSpecs';
-
 /**
- * Dhruva Setu: the parts that can be picked in the scene
+ * Dhruva Setu: the parts that can be picked in the scene, and what the project file says of each.
  *
- * Schema per entry:
- * {
- *   id: string,
- *   name: string,
- *   group: string,
- *   meshNames: string[],
- *   specKey: string | null,
- *   role: string,
- *   connectsTo: string[], // part IDs
- *   cameraPose: { pos: [x, y, z], target: [x, y, z], fov: number }
- *       in scene units (128 mm to the unit), with the buoy at the origin and the waterline at y = 0
- * }
+ * Every figure here is taken from the project file of the team (its Parts are named under `source`).
+ * Nothing has been built or measured: a figure is a design value or a calculation, and each card says
+ * how far its part has come. A fact that changes in the project file has to be changed here as well.
+ *
+ * Schema of an entry:
+ *   id          the name the meshes of the scene carry in userData.partId
+ *   name, group what the card is headed with
+ *   status      how far the part has come, in a few words
+ *   role        what it is for, in two or three sentences
+ *   facts       rows of the table: [what, value]
+ *   connectsTo  ids of the parts a line is drawn to
+ *   source      where in the project file this stands
+ *   open        true for a part that is shut inside the hull: picking it opens the hull up
+ *   anchor      where its lines end, in scene units in the frame of the group that carries it; a part
+ *               without one uses the middle of its mesh
+ *   cameraPose  where the lens goes: position and target in scene units (128 mm) in the frame of
+ *               the hull, its axis at the origin and the waterline at y = 0; for a part with `open`,
+ *               with the hull opened up. The lens rides with the hull as it moves on the waves.
+ *               `follow: 'pod'` or `'seal'` makes the pose ride with the pod or the seal instead.
  */
-
 export const PARTS_REGISTRY = [
   {
     id: 'hull',
     name: 'Hull DHRUVA-H2.3',
-    group: 'Marine Structure & Enclosure',
-    meshNames: ['hull_back', 'hull_bottom', 'hull_top', 'acrylic_window', 'solas_band'],
-    specKey: 'hull',
-    role: "Printed hull in bonded quadrants under a white topcoat: keel can Ø220, a 25° cone, the Ø320 glass-wrapped ice belt and a conical lid with no mast. Two O-ring joints, each closed by twelve M4 screws that stay outside the seal.",
-    connectsTo: ['pv_strips', 'antenna', 'winch_drum', 'tether'],
-    cameraPose: {
-      pos: [2.8, 1.9, 5.4],
-      target: [0.0, -0.1, 0.0],
-      fov: 42
-    }
+    group: 'Hull',
+    status: 'Designed in CAD, one load case simulated. Not built.',
+    role: 'The first hull of the project, drawn for the winch. A keel can sits in the sea, a 25° cone at the waterline lets closing ice lift the hull instead of crushing it, and a Ø320 belt above it is fender, lid joint and ice belt in one. It is printed in quadrants, bonded, wrapped in glass at the belt and painted white.',
+    facts: [
+      ['Volume and mass', '20.7 L; 12.3 kg printed in ASA, pod on board'],
+      ['Afloat', '262 mm deep in seawater, 70 mm of freeboard to the lid joint'],
+      ['Stability', 'GM 105 mm, calculated; to be measured by an inclining test'],
+      ['Ice', 'Rides up on loose ice and survives freeze-in in new ice up to 50 mm. Not rated for moving ice'],
+      ['Ice squeeze', 'Safety factor 8.7 against yield at 0.3 MPa on the belt: one load case of four'],
+      ['Built first', 'Hull H3: this cone, belt and lid on a short keel can, with fixed probes and no winch'],
+    ],
+    connectsTo: ['lid', 'deck', 'cradle_tube', 'ring_keel'],
+    source: 'Project file, Part 12',
+    anchor: [0.95, -0.9, 0.3],
+    cameraPose: { pos: [3.0, 1.6, 5.6], target: [0.0, -0.4, 0.0], fov: 42 },
   },
   {
-    id: 'pv_strips',
-    name: 'Solar panels on the lid',
-    group: 'Renewable Power Generation',
-    meshNames: ['solar_patch_0', 'solar_patch_1', 'solar_patch_2'],
-    specKey: 'solar',
-    role: "Two semi-flexible panels of about 3 W each, laid flush on the lid cone, fore and aft.",
-    connectsTo: ['mppt_regulator', 'hull', 'wiring_harness'],
-    cameraPose: {
-      pos: [1.6, 2.3, 3.1],
-      target: [0.0, 0.85, 0.3],
-      fov: 40
-    }
+    id: 'lid',
+    name: 'Lid',
+    group: 'Hull',
+    status: 'Designed in CAD. Not built.',
+    role: 'Four printed quadrants with a flat top. Nothing stands above it for ice to grip or wind to load: the antennas lie under the top, and the plastic lets radio through. It closes on an O-ring with twelve M4 screws that stay outside the seal.',
+    facts: [
+      ['Slope', '43.7° from the vertical, so it prints without support'],
+      ['Seal', 'O-ring cord Ø3 mm in a 4.0 × 2.3 mm groove, squeezed by 23 %'],
+      ['Fittings', 'A tyre valve for the leak test and a membrane vent for the barometer, both on the flat top'],
+      ['Leak test', '15 kPa of air with soapy water, then 24 hours afloat'],
+      ['Colour', 'White: a dark lid would warm in the sun and melt the ice round the hull'],
+    ],
+    connectsTo: ['hull', 'antenna'],
+    source: 'Project file, Parts 12 and 14',
+    anchor: [0.6, 0.95, 0.4],
+    cameraPose: { pos: [1.9, 2.9, 3.6], target: [0.0, 0.9, 0.0], fov: 38 },
   },
   {
     id: 'antenna',
-    name: 'Antenna cap',
-    group: 'Surface Telemetry & Navigation',
-    meshNames: ['lora_whip_antenna', 'copper_loading_coil', 'navic_gps_patch', 'mast_pillar'],
-    specKey: 'pcb',
-    role: "The Ø120 cap of the lid. The GNSS and LoRa antennas sit under it: the printed plastic lets radio through, so nothing stands above the deck for ice to grip or wind to load.",
-    connectsTo: ['esp32_s3', 'wiring_harness', 'hull'],
-    cameraPose: {
-      pos: [0.9, 2.3, 2.3],
-      target: [0.0, 1.12, 0.0],
-      fov: 36
-    }
+    name: 'Antennas under the lid',
+    group: 'Radio and position',
+    status: 'Not chosen yet. Drawn as placeholders.',
+    role: 'The patch antenna of the GNSS receiver and the antenna of the radio lie under the flat top of the lid, the highest place in the hull. Their cables run down the lid wall to the carrier, with a loop long enough to set the lid beside the hull.',
+    facts: [
+      ['Radio', 'LoRa at 865–867 MHz, the band that needs no licence in India'],
+      ['Report', 'One message of 50 bytes'],
+      ['Satellite', 'No modem. The report is short enough to go as one satellite message'],
+      ['Open', 'Which antennas, and whether they work this close to the sea: not tested'],
+    ],
+    connectsTo: ['lora', 'gnss', 'lid'],
+    source: 'Project file, Parts 9 and 12',
+    open: true,
+    anchor: [0.2, 1.26, 0.0],
+    cameraPose: { pos: [1.5, 3.55, 2.1], target: [0.0, 4.35, 0.0], fov: 36 },
   },
   {
-    id: 'esp32_s3',
-    name: 'ESP32-S3 Dual-Core Telemetry SoC',
-    group: 'Avionics & Compute Hub',
-    meshNames: ['esp32_can', 'esp32_pin_l', 'esp32_pin_r', 'led_sys_ok', 'led_lora_tx', 'led_ctd_rx'],
-    specKey: 'esp32',
-    role: '240MHz dual-core Xtensa LX7 surface computer executing FreeRTOS profiler management on Core 0 and RF downlink on Core 1.',
-    connectsTo: ['sd_module', 'mppt_regulator', 'antenna', 'wiring_harness', 'kapton_pads'],
-    cameraPose: {
-      pos: [-0.14, 0.44, 0.98],
-      target: [-0.16, 0.12, -0.04],
-      fov: 28
-    }
-  },
-  {
-    id: 'sd_module',
-    name: 'Micro-SD Black Box Flash Memory Slot',
-    group: 'Telemetry & Persistent Storage',
-    meshNames: ['sd_card_slot'],
-    specKey: 'sd_card',
-    role: 'Industrial high-endurance SPI flash storage logging raw uncompressed CTD halocline profiles, heave records, and acoustic breach logs.',
-    connectsTo: ['esp32_s3'],
-    cameraPose: {
-      pos: [0.30, 0.36, 0.85],
-      target: [0.28, 0.10, -0.22],
-      fov: 24
-    }
-  },
-  {
-    id: 'mppt_regulator',
-    name: 'MPPT Synchronous Buck-Boost Regulator',
-    group: 'Power Conversion & Charging',
-    meshNames: ['mppt_heatsink'],
-    specKey: 'solar',
-    role: 'High-efficiency TI BQ25792 maximum power point tracking buck-boost converter matching low-temperature solar output to battery curve.',
-    connectsTo: ['pv_strips', 'inductor', 'battery_pack', 'esp32_s3'],
-    cameraPose: {
-      pos: [-0.14, 0.40, 1.05],
-      target: [-0.16, 0.11, 0.20],
-      fov: 28
-    }
-  },
-  {
-    id: 'inductor',
-    name: 'Toroidal Power Filter Inductor',
-    group: 'Power Conversion & Filtering',
-    meshNames: ['toroid_power_inductor'],
-    specKey: 'toroid_inductor',
-    role: 'Heavy-gauge copper toroid choke providing high-frequency ripple suppression for clean subsea instrumentation bus power.',
-    connectsTo: ['mppt_regulator', 'battery_pack'],
-    cameraPose: {
-      pos: [-0.04, 0.34, 0.95],
-      target: [-0.04, 0.11, 0.20],
-      fov: 24
-    }
-  },
-  {
-    id: 'battery_pack',
-    name: '4S2P LiFePO4 Polar Battery Bank',
-    group: 'Energy Storage Reserve',
-    meshNames: ['battery_cell_0', 'battery_cell_1', 'battery_cell_2', 'battery_cell_3', 'battery_cell_4', 'battery_cell_5', 'battery_cell_6', 'battery_cell_7', 'battery_tray', 'bms_board', 'busbar_0', 'busbar_1', 'busbar_2'],
-    specKey: 'battery',
-    role: 'Cold-hardened 12.8V 6.4Ah lithium iron phosphate subsea bank providing 82Wh of reserve power (8+ days continuous polar night buffer).',
-    connectsTo: ['kapton_pads', 'brass_terminals', 'retention_straps', 'mppt_regulator', 'wiring_harness'],
-    cameraPose: {
-      pos: [0.08, 0.02, 1.25],
-      target: [0.05, -0.20, -0.10],
-      fov: 34
-    }
-  },
-  {
-    id: 'kapton_pads',
-    name: 'Flexible Polyimide Kapton Heating Pads',
-    group: 'Thermal Protection Core',
-    meshNames: ['battery_heater_pad', 'chassis_heater_pad', 'copper_heat_pipe', 'led_heater'],
-    specKey: 'heater',
-    role: 'Etched copper-foil serpentine heating elements maintaining lithium cells and avionics chamber at +4°C during Antarctic blizzards.',
-    connectsTo: ['battery_pack', 'esp32_s3'],
-    cameraPose: {
-      pos: [0.05, 0.05, 1.20],
-      target: [0.05, -0.18, -0.08],
-      fov: 32
-    }
-  },
-  {
-    id: 'brass_terminals',
-    name: 'Heavy-Duty Marine Brass Terminal Studs',
-    group: 'Power Distribution',
-    meshNames: ['term_pos_stud', 'term_pos_cap', 'term_neg_stud', 'term_neg_cap'],
-    specKey: 'terminals',
-    role: 'High-current gold-plated brass distribution lugs (+12.8V and GND) delivering low-resistance power coupling under freezing conditions.',
-    connectsTo: ['battery_pack', 'wiring_harness'],
-    cameraPose: {
-      pos: [0.10, 0.16, 0.95],
-      target: [0.05, -0.06, 0.0],
-      fov: 24
-    }
-  },
-  {
-    id: 'retention_straps',
-    name: 'Stainless Steel Battery Retention Straps',
-    group: 'Mechanical Restraint',
-    meshNames: ['retention_strap_l', 'retention_strap_r', 'thumbscrew_l', 'thumbscrew_r'],
-    specKey: 'retention_straps',
-    role: 'Grade 316 stainless steel bracket tie-downs with knurled captive thumbscrews immobilizing battery cells against violent sea heave.',
-    connectsTo: ['battery_pack', 'hull'],
-    cameraPose: {
-      pos: [0.08, 0.05, 1.18],
-      target: [0.05, -0.18, -0.10],
-      fov: 32
-    }
+    id: 'deck',
+    name: 'Deck plate',
+    group: 'Hull',
+    status: 'Designed in CAD. Not built.',
+    role: 'A plate cut from 5 mm sheet that ties the four quadrants together at mid-height. The winch stands above it. The blade with the electronics hangs from it and lifts out through a slot, cables and all.',
+    facts: [
+      ['Size', 'Ø277 × 5 mm, held by eight screws'],
+      ['Slot', '114 × 45 mm, for the blade'],
+      ['Cables', 'A Ø20 hole on the far side takes the cable of the winch'],
+    ],
+    connectsTo: ['hull', 'winch_drum', 'carrier'],
+    source: 'Project file, Part 12',
+    open: true,
+    anchor: [-0.6, 0.16, 0.5],
+    cameraPose: { pos: [2.4, 3.2, 3.6], target: [0.0, 1.45, 0.0], fov: 38 },
   },
   {
     id: 'winch_drum',
-    name: 'Winch under its bell cover',
-    group: 'Subsea Profiling Actuator',
-    meshNames: ['winch_drum', 'cable_coil', 'winch_motor', 'gearbox_flange', 'slip_ring_capsule'],
-    specKey: 'motor',
-    role: "The winch sits on the deck plate under a sealed bell cover that is joined to the cradle tube, so the tether drops straight down the tube to the pod.",
-    connectsTo: ['wiring_harness', 'ctd_sonde', 'hull'],
-    cameraPose: {
-      pos: [1.7, 1.7, 2.8],
-      target: [0.0, 0.35, 0.0],
-      fov: 38
-    }
+    name: 'Winch W1',
+    group: 'Pod and winch',
+    status: 'Designed in CAD and by calculation. Not built.',
+    role: 'Lowers and raises the pod on its line. A worm gear motor turns a printed drum, and the worm holds the pod with the power off, so nothing draws current between moves. The winch stands on the top of the cradle tube under its own hood, which keeps the damp air of the tube out of the hull.',
+    facts: [
+      ['Motor', 'JGY-370 worm gear motor, 12 V, 30 rpm, with an encoder. Not bought'],
+      ['Drum', 'Core Ø30, flanges Ø56, 14 mm wide; 12 m of line fill it to Ø45'],
+      ['Torque', '0.27 N·m needed with the drum full, 0.52 N·m rated: margin 1.9'],
+      ['Speed', '0.044 to 0.067 m/s: a cast to 10 m takes about 186 s each way'],
+      ['Energy', 'About 0.16 Wh for a cast to 10 m'],
+      ['Weakest point', 'No switch for a slack line: there is no room for one under this drum'],
+      ['On this hull', 'Drawn for hull H3. It fits H2 with the cradle tube made 40 mm longer, as shown'],
+    ],
+    connectsTo: ['ctd_sonde', 'rail_a', 'supervisor', 'cradle_tube'],
+    source: 'Project file, Part 11',
+    open: true,
+    anchor: [0.0, 0.76, 0.15],
+    cameraPose: { pos: [1.3, 2.75, -2.1], target: [-0.05, 2.15, -0.1], fov: 34 },
   },
   {
-    id: 'tether',
-    name: 'Mooring: eye on the ring keel, line, anchor',
-    group: 'Mooring & Stationkeeping',
-    meshNames: ['swivel_ring', 'standoff_arm', 'anchor_block'],
-    specKey: 'mooring',
-    role: "The mooring line is made fast to an eye on the rim of the ring keel, clear of the pod's path through the ring, and runs to the anchor on the sea floor.",
-    connectsTo: ['hull'],
-    cameraPose: {
-      pos: [2.4, -4.3, 4.6],
-      target: [0.4, -5.2, 0.0],
-      fov: 44
-    }
+    id: 'cradle_tube',
+    name: 'Cradle tube',
+    group: 'Pod and winch',
+    status: 'Designed in CAD. Not built.',
+    role: 'Where the pod is kept: a tube through the hull, open to the sea at the bottom and closed at the top by the winch. The air trapped in it keeps it dry although its mouth is under water, so the stowed pod can speak to the buoy by radio.',
+    facts: [
+      ['Size', 'Ø72 outside, Ø66 bore: 3 mm round the Ø60 pod'],
+      ['Mouth', 'A bell mouth under the keel plate guides the pod home'],
+      ['Air bell', 'The trapped air is squeezed by about 2 %, so the sea rises about 10 mm into the tube'],
+      ['Seal', 'The base of the winch seals on the tube itself with an O-ring, so nothing wet touches the deck'],
+      ['Cold', 'The water in the mouth skins over when the hull is colder than −1.9 °C inside: checked before every cast'],
+    ],
+    connectsTo: ['ctd_sonde', 'winch_drum', 'hull'],
+    source: 'Project file, Parts 11 and 12',
+    anchor: [0.0, -2.1, 0.3],
+    cameraPose: { pos: [1.7, -3.4, 2.3], target: [0.0, -2.0, 0.0], fov: 36 },
+  },
+  {
+    id: 'rail_a',
+    name: 'Battery of the winch',
+    group: 'Power',
+    status: 'Sized by calculation. Not bought.',
+    role: 'Four cells stand round the cradle tube in the keel can, between the bosses of the keel rods. It is the lowest place in the hull, which helps it float upright, and the warmest, because it sits in the sea.',
+    facts: [
+      ['As drawn', 'Four 32700 cells in series, 12.8 V'],
+      ['Lighter choice', 'Three 18650 cells, 11.1 V 2.6 Ah: about 100 casts to 10 m on a charge'],
+      ['Charging', 'On shore only. A lithium cell must never be charged below 0 °C'],
+      ['If water gets in', 'It gathers on the keel plate; a leak probe there stops the casts and raises an alarm'],
+    ],
+    connectsTo: ['winch_drum', 'carrier'],
+    source: 'Project file, Parts 10, 11 and 12',
+    open: true,
+    anchor: [0.4, -1.55, -0.4],
+    cameraPose: { pos: [-0.3, 1.25, 0.95], target: [-0.3, -1.6, 0.25], fov: 40 },
+  },
+  {
+    id: 'rail_b',
+    name: 'Battery of the electronics',
+    group: 'Power',
+    status: 'Sized by calculation. Not bought.',
+    role: 'Its bay hangs in the cone bay opposite the carrier, which balances the hull. For cold water the buoy carries no solar panel: a panel cannot charge cells in water at or below 0 °C, it ices over, and the polar winter has no sun.',
+    facts: [
+      ['Demo build', 'One rechargeable cell, charged on shore'],
+      ['Polar build', 'Two ER34615M primary cells in parallel, a diode and a fuse each'],
+      ['Endurance', 'About 720 days for the electronics alone, calculated: 65.5 Wh usable at 0.091 Wh a day'],
+      ['Not measured', 'The energy budget needs measured currents; none exist yet'],
+    ],
+    connectsTo: ['carrier'],
+    source: 'Project file, Part 10',
+    open: true,
+    anchor: [-0.5, -0.35, 0.0],
+    cameraPose: { pos: [-0.15, 1.25, 1.0], target: [-0.53, -0.35, 0.0], fov: 40 },
+  },
+  {
+    id: 'ring_keel',
+    name: 'Ring keel',
+    group: 'Hull',
+    status: 'Designed in CAD. Not built.',
+    role: 'A steel ring hung on four M8 rods, 400 mm under the hull. It puts weight low, which keeps the hull upright in a sea. The pod passes through it on its way down, and the ring guides it on its way home.',
+    facts: [
+      ['Ring', 'Steel, Ø200 × Ø100 × 16 mm, about 3 kg'],
+      ['Rods', 'Four M8 × 432 mm, 0.6 kg. They screw into blind bosses: no hole enters the hull'],
+      ['Trim', 'Washers on the rods, until the hull floats at its line'],
+      ['Water needed', 'About 0.69 m: this hull is for the sea, not for a tub'],
+    ],
+    connectsTo: ['hull', 'ctd_sonde'],
+    source: 'Project file, Part 12',
+    anchor: [0.6, -5.1, 0.0],
+    cameraPose: { pos: [3.4, -3.6, 5.4], target: [0.0, -4.3, 0.0], fov: 42 },
+  },
+  {
+    id: 'carrier',
+    name: 'Carrier board DHRUVA-C1 Rev C',
+    group: 'Electronics',
+    status: 'Routed and checked in KiCad. Not ordered.',
+    role: 'The one board of the buoy, 105 × 85 mm, on a printed tray that hangs from the deck plate. Brains and sensors plug into sockets, every cable unplugs, and tray and board lift out together. What is drawn is the routed board: its faces are KiCad’s own pictures of it.',
+    facts: [
+      ['State', 'All 286 connections routed on two layers; the rules check passes with 0 errors'],
+      ['Sockets', '7 boards plug in; 13 cables plug in'],
+      ['Soldered on', '3.3 V converter TPS63802, three power switches, motor driver DRV8876, the battery inputs'],
+      ['Two builds', 'One board: Demo with a rechargeable cell, Polar with primary cells and a heater driver'],
+      ['Standby', 'About 55 µA estimated for the carrier alone, against a target of 200 µA. Not measured'],
+      ['Open', 'The five small modules have no room to lie flat between the sockets, so they stand on edge'],
+      ['Base build', 'Needs 60 surface-mount parts. A through-hole carrier with one ESP32-S3 is proposed instead'],
+    ],
+    connectsTo: ['esp32_s3', 'supervisor', 'lora', 'gnss', 'imu', 'rail_b'],
+    source: 'Project file, Parts 5 and 6',
+    open: true,
+    anchor: [0.52, -0.42, 0.0],
+    cameraPose: { pos: [3.1, 1.25, 0.9], target: [0.5, 1.04, 0.0], fov: 34 },
+  },
+  {
+    id: 'esp32_s3',
+    name: 'ESP32-S3 board',
+    group: 'Electronics',
+    status: 'Board named. Not bought.',
+    role: 'The main computer. It is switched off between reports: the supervisor turns its supply on, it reads the sensors, hands over the report and goes dark again. It also speaks to the pod by radio while the pod is stowed in its tube.',
+    facts: [
+      ['Board', 'DevKitC-1 type with 44 pins and two USB-C sockets'],
+      ['Pod link', 'ESP-NOW, only while the pod is home'],
+      ['Off means off', 'Two transistors cut it from the shared I2C bus, so it does not load it while unpowered'],
+      ['Firmware', 'Not written'],
+    ],
+    connectsTo: ['carrier', 'supervisor', 'ctd_sonde'],
+    source: 'Project file, Parts 6 and 9',
+    open: true,
+    anchor: [0.62, -0.16, 0.22],
+    cameraPose: { pos: [2.0, 1.32, 0.62], target: [0.6, 1.13, 0.22], fov: 30 },
+  },
+  {
+    id: 'supervisor',
+    name: 'Supervisor NUCLEO-L432KC',
+    group: 'Electronics',
+    status: 'Board named. Not bought.',
+    role: 'Always on. It runs the radio and the GNSS receiver, the three power switches, the leak input and the winch, so the winch and its limit switches go on working while the main computer is off.',
+    facts: [
+      ['Processor', 'STM32L432KC on a Nucleo-32 board'],
+      ['Winch', 'Driver limited to 1.2 A; encoder with 8,800 counts to a turn of the drum; HOME switch'],
+      ['Leak', 'A wet probe on the keel plate wakes it'],
+      ['Base build', 'Proposed without it: one ESP32-S3 would do everything. Not decided'],
+    ],
+    connectsTo: ['carrier', 'esp32_s3', 'winch_drum', 'lora'],
+    source: 'Project file, Parts 6 and 11',
+    open: true,
+    anchor: [0.62, -0.09, -0.02],
+    cameraPose: { pos: [2.0, 1.38, 0.3], target: [0.6, 1.2, -0.02], fov: 28 },
+  },
+  {
+    id: 'lora',
+    name: 'LoRa radio',
+    group: 'Radio and position',
+    status: 'Module not chosen. Not bought.',
+    role: 'The link to shore: one short report at a time. Every report is also stored on board and sent again when the link returns, so a storm that hides the shore costs no data.',
+    facts: [
+      ['Chip', 'Semtech SX1262, 865–867 MHz'],
+      ['Report', '50 bytes, signed with an 8-byte AES-128-CMAC tag; counter and time refuse replays'],
+      ['In ice', 'One status message a day'],
+      ['Range', 'Not measured'],
+    ],
+    connectsTo: ['carrier', 'antenna', 'supervisor'],
+    source: 'Project file, Part 9',
+    open: true,
+    anchor: [0.66, -0.22, -0.14],
+    cameraPose: { pos: [1.9, 1.22, -0.5], target: [0.62, 1.07, -0.14], fov: 26 },
+  },
+  {
+    id: 'gnss',
+    name: 'GNSS receiver',
+    group: 'Radio and position',
+    status: 'Module named. Not bought.',
+    role: 'Position and time for every report. From one fix to the next, the track shows where the sea and the wind carry the buoy.',
+    facts: [
+      ['Module', 'ATGM336H on the board; a NEO-6M does the same job and is the one in the bill of materials'],
+      ['Antenna', 'A patch under the top of the lid'],
+      ['Power', 'On its own switch with the radio; off between reports'],
+    ],
+    connectsTo: ['carrier', 'antenna'],
+    source: 'Project file, Part 6',
+    open: true,
+    anchor: [0.66, 0.0, -0.14],
+    cameraPose: { pos: [1.8, 1.5, -0.52], target: [0.62, 1.29, -0.14], fov: 26 },
+  },
+  {
+    id: 'imu',
+    name: 'Motion sensor',
+    group: 'Electronics',
+    status: 'Module named. Not bought.',
+    role: 'Measures how the hull moves: the height of the waves from its heave, and its tilt. A hull that lies still for half an hour in water at its freezing point is frozen in; a slow change of its mean tilt is ice building up on the lid.',
+    facts: [
+      ['Module', 'MPU6050 (GY-521)'],
+      ['Wave height', 'Vertical acceleration between 0.05 and 0.5 Hz, integrated twice: Hs = 4·√m0'],
+      ['Ice state', 'Heave below a threshold for 30 minutes, the water within 0.5 °C of freezing'],
+      ['Firmware', 'Not written'],
+    ],
+    connectsTo: ['carrier'],
+    source: 'Project file, Part 9',
+    open: true,
+    anchor: [0.66, -0.085, -0.2],
+    cameraPose: { pos: [1.8, 1.38, -0.66], target: [0.62, 1.205, -0.2], fov: 26 },
   },
   {
     id: 'ctd_sonde',
-    name: 'Profiling pod Ø60 × 220',
-    group: 'Oceanographic Instrumentation',
-    meshNames: ['ctd_body', 'ctd_docking_collar', 'ctd_latch_ring', 'ctd_boot', 'ctd_stripe', 'ctd_cage'],
-    specKey: 'ctd',
-    role: "A printed tube with a rounded top. It parks inside the cradle tube of the hull and is lowered through the ring keel on its tether.",
-    connectsTo: ['winch_drum', 'ctd_sensors'],
-    cameraPose: {
-      pos: [1.5, -0.7, 2.9],
-      target: [0.0, -1.06, 0.0],
-      fov: 36
-    }
+    name: 'Profiling pod',
+    group: 'Pod and winch',
+    status: 'Sized by calculation. Not designed in detail.',
+    role: 'A sealed tube with its own battery and memory, on a line that carries load only: no power and no data go down it. The pod logs by itself and hands its data to the buoy by radio when it is back in the tube. A wire would need a slip ring and a wet plug: two more ways to fail.',
+    facts: [
+      ['Size', 'Ø60 × 220 mm, 0.95 kg; it weighs 3.1 N in seawater'],
+      ['Three positions', 'Stowed in the tube; measuring just under the hull; cast to 10 m'],
+      ['Pressure', '0.10 MPa at 10 m, tested to 0.20 MPa. A 3 mm printed wall has a factor of 1.75 on the test'],
+      ['Inside', 'ESP32-C3, memory that survives a loss of power, one lithium cell'],
+      ['Line', 'Braided UHMWPE, 0.8 mm, 12 m; it breaks at about 1,100 N against a pull of 12 N'],
+      ['Open', 'Its cap, its line anchor and its bumper are not designed'],
+    ],
+    connectsTo: ['ctd_sensors', 'winch_drum', 'cradle_tube', 'esp32_s3'],
+    source: 'Project file, Part 11',
+    cameraPose: { follow: 'pod', pos: [1.6, 0.25, 3.0], target: [0.0, 0.0, 0.0], fov: 36 },
   },
   {
     id: 'ctd_sensors',
     name: 'Probes of the pod',
-    group: 'Oceanographic Instrumentation',
-    meshNames: ['ctd_conductivity_cell', 'ctd_rtd_probe', 'ctd_led_beacon'],
-    specKey: 'ctd',
-    role: "At the lower end of the pod, behind a guard ring: the temperature needle, the two electrodes of the conductivity cell and the pressure port.",
+    group: 'Pod and winch',
+    status: 'Parts named. Not bought, not tested.',
+    role: 'At the lower end of the pod, behind a guard ring: the pressure sensor that gives the depth, two thermistors for the water, and the two electrodes of a conductivity cell.',
+    facts: [
+      ['Depth', 'MS5837-30BA pressure sensor, ±0.5 m'],
+      ['Temperature', 'Two NTC thermistors on a 16-bit converter'],
+      ['Conductivity', 'A graphite cell: indicative only, not a calibrated CTD'],
+      ['Salinity', 'Worked out from conductivity and temperature (PSS-78)'],
+    ],
     connectsTo: ['ctd_sonde'],
-    cameraPose: {
-      pos: [1.0, -2.5, 1.5],
-      target: [0.0, -1.98, 0.0],
-      fov: 30
-    }
+    source: 'Project file, Part 11',
+    cameraPose: { follow: 'pod', pos: [0.9, -1.35, 1.4], target: [0.0, -0.9, 0.0], fov: 30 },
   },
   {
     id: 'seal_tag',
-    name: 'Seal-Borne Dorsal Biologger Tag',
-    group: 'Mobile Biological Relay',
-    meshNames: ['seal_tag_housing', 'seal_tag_strap'],
-    specKey: 'seal',
-    role: 'Hydrodynamic dorsal telemetry capsule mounted on Weddell seals with titanium saltwater conductivity breach switch.',
-    connectsTo: ['seal_lora'],
-    cameraPose: {
-      pos: [0.35, 1.15, 2.05],
-      target: [0.0, 0.50, 0.25],
-      fov: 36
-    }
+    name: 'Tag on a seal',
+    group: 'Second layer: an idea',
+    status: 'An idea of the entry. Nothing of it is designed or built.',
+    role: 'The second idea of the entry: where ice keeps a buoy out, let seals carry a small logger and collect its data when the animal comes up near the buoy. Tags of this kind exist. Research teams have glued them to the fur of seals for some twenty years; they report by satellite and fall off at the next moult.',
+    facts: [
+      ['In this project', 'A talking point. The team builds no tag'],
+      ['In the picture', 'Weddell seals at their true size, a tag on the neck with a short aerial'],
+      ['“Sending”', 'Simulated: the bottom strip says so when a seal is at the surface near the buoy'],
+      ['Before any of it', 'Work with wild animals needs permits and trained people'],
+    ],
+    connectsTo: [],
+    source: 'Project file, Parts 1 and 2',
+    cameraPose: { follow: 'seal', pos: [8.5, 2.0, 11.5], target: [0.0, 0.4, 1.5], fov: 38 },
   },
-  {
-    id: 'seal_lora',
-    name: 'Seal Nitinol Whip & Telemetry Uplink',
-    group: 'Mobile Biological Relay',
-    meshNames: ['seal_lora_antenna', 'seal_tag_led'],
-    specKey: 'seal',
-    role: 'Flexible nitinol 433MHz Sub-GHz antenna and 12.5kHz acoustic transponder transmitting opportunistically during breathing surfacings.',
-    connectsTo: ['seal_tag', 'antenna'],
-    cameraPose: {
-      pos: [0.25, 1.25, 1.65],
-      target: [0.0, 0.60, 0.15],
-      fov: 32
-    }
-  },
-  {
-    id: 'wiring_harness',
-    name: 'Shielded Marine Silicone Wiring Harness',
-    group: 'Electrical Bus & Cabling',
-    meshNames: ['wire_bat_pos', 'wire_bat_neg', 'wire_solar_1', 'wire_solar_2', 'wire_winch_1', 'wire_winch_2', 'wire_winch_3', 'wire_winch_4', 'wire_coax', 'wire_i2c_a', 'wire_i2c_b'],
-    specKey: 'wiring_harness',
-    role: 'Dual-insulated subsea silicone cable routing high-current DC power, stepper motor phases, RG-316 RF coaxial and I2C telemetry.',
-    connectsTo: ['esp32_s3', 'mppt_regulator', 'battery_pack', 'brass_terminals', 'winch_drum'],
-    cameraPose: {
-      pos: [0.12, 0.32, 1.20],
-      target: [0.0, 0.05, 0.08],
-      fov: 32
-    }
-  }
 ];
 
 export function getPartById(id) {
   if (!id) return null;
-  return PARTS_REGISTRY.find(p => p.id === id) || null;
-}
-
-export function getPartSpecs(specKey) {
-  if (!specKey) return null;
-  const specObj = HARDWARE_SPECS[specKey];
-  if (!specObj) return null;
-  return specObj;
+  return PARTS_REGISTRY.find((part) => part.id === id) || null;
 }

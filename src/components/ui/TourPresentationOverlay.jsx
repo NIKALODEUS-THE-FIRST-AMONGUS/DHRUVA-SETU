@@ -1,137 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Square, X, Compass, Anchor, Cpu, Waves, Radio, ShieldCheck, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Move } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Move } from 'lucide-react';
+import { SLIDES, SLIDE_SECONDS, TOUR_SECONDS } from '../../constants/slides';
 
+/**
+ * The slide show: a strip along the top with the slides to jump to, one card with the words of the
+ * slide, moved from corner to corner so that it never covers what it speaks of, and a line at the
+ * bottom. The slides themselves are in constants/slides.js.
+ */
 export default function TourPresentationOverlay({
   tourSeconds,
   onExitTour,
-  currentDepth,
   activeRegion,
+  sceneLine = '',
   onGoToSlide
 }) {
-  const totalSeconds = 120;
+  const slides = SLIDES;
+  const totalSeconds = TOUR_SECONDS;
   const progressPercent = Math.min(100, (tourSeconds / totalSeconds) * 100);
-
-  // 6 Presentation Slides (20 seconds each)
-  const slides = [
-    {
-      id: 1,
-      timeWindow: "00:00 - 00:20",
-      phaseTag: "PHASE 1 // POLAR MANDATE",
-      title: "Prydz Bay Marginal Ice Zone",
-      subTitle: "MoES & NCPOR Indigenous Ocean Observing Mandate",
-      icon: Compass,
-      desc: "Deploying an autonomous polar observatory in the Southern Ocean (Indian Sector) to monitor rapid freshwater freshening, polar front heat flux, and melting Antarctic ice sheet dynamics.",
-      points: [
-        "Positioned at 68°22'S, 76°45'E in the high-energy Marginal Ice Zone (MIZ).",
-        "Continuous Gerstner wave synthesis with wave-ice damping from pancake floes.",
-        "Zero environmental footprint with non-invasive acoustic instrumentation."
-      ],
-      metrics: [
-        { label: "COORDINATES", val: "68°22'S, 76°45'E" },
-        { label: "WIND SPEED", val: "38 kts" },
-        { label: "AIR TEMP", val: "-14.2°C" }
-      ]
-    },
-    {
-      id: 2,
-      timeWindow: "00:20 - 00:40",
-      phaseTag: "PHASE 2 // HYDRODYNAMICS",
-      title: "The Buoy & Its Mooring",
-      subTitle: "Stokes Drift Damping & 280kg Benthic Clump Anchor",
-      icon: Anchor,
-      desc: "A low hull with no mast for ice to grip: a 25° cone at the waterline, so closing ice lifts the hull instead of crushing it, a Ø320 ice belt, and a ring keel hung 400 mm below to keep it upright in the swell.",
-      points: [
-        "12-strand braided Kevlar-29 catenary line with Duplex 2205 anti-kink swivel.",
-        "280 kg cast-iron gravity clump anchor with anti-drift mud flukes on the sea floor at 220 m.",
-        "45° eccentric keel fairlead ensures zero cable tangling with profiling CTD."
-      ],
-      metrics: [
-        { label: "SURFACE DRIFT", val: "1.2 kts" },
-        { label: "MOORING TENSION", val: "4.8 kN" },
-        { label: "WATCH RADIUS", val: "2.8m" }
-      ]
-    },
-    {
-      id: 3,
-      timeWindow: "00:40 - 01:00",
-      phaseTag: "PHASE 3 // AVIONICS & BOM",
-      title: "Internal Avionics & 20K BOM",
-      subTitle: "ESP32-S3 FreeRTOS, MPPT Solar & Cold-Hardened LiFePO4",
-      icon: Cpu,
-      desc: "Shown here on the inspection table, out of the hull: the dual-core ESP32-S3 computer orchestrates autonomous winch profiling and LoRa RF telemetry.",
-      points: [
-        "Optimized Student Prototype BOM: ₹19,450 INR (strictly within ₹20K cap).",
-        "TI BQ24650 synchronous MPPT controller harvesting 2.4W net polar solar energy.",
-        "4S2P cold-hardened LiFePO4 battery with 8+ days dark winter polar endurance."
-      ],
-      metrics: [
-        { label: "STUDENT BOM", val: "₹19,450" },
-        { label: "SOLAR HARVEST", val: "2.40 Watts" },
-        { label: "MCU CLOCK", val: "240 MHz" }
-      ]
-    },
-    {
-      id: 4,
-      timeWindow: "01:00 - 01:20",
-      phaseTag: "PHASE 4 // HALOCLINE PROFILING",
-      title: "Autonomous CTD Winch Sounding",
-      subTitle: "Two-Layer Oceanographic Profiler (0m to -200m Abyss)",
-      icon: Waves,
-      desc: "A motorized subsea winch continuously reels a precision micro-CTD sonde through the Antarctic Surface Water (AASW) into the warm Modified Circumpolar Deep Water (MCDW).",
-      points: [
-        "Real-time EOS-80 seawater density and sound velocity duct computation.",
-        "Detects pycnocline shear transition and basal meltwater layers at ~38m.",
-        "Platinized conductivity electrodes with 8 Hz continuous vertical logging."
-      ],
-      metrics: [
-        { label: "ACTIVE DEPTH", val: `${currentDepth.toFixed(1)}m` },
-        { label: "HALOCLINE", val: "~38.0m" },
-        { label: "SOUND SPEED", val: "1449.2 m/s" }
-      ]
-    },
-    {
-      id: 5,
-      timeWindow: "01:20 - 01:40",
-      phaseTag: "PHASE 5 // BIO-LOGGING RELAY",
-      title: "Weddell Seal Acoustic Network",
-      subTitle: "Layer 2 Animal-Borne Mobile Ocean Sensing (<800m Cone)",
-      icon: Radio,
-      desc: "Wild Weddell seals (Leptonychotes weddellii) foraging under heavy sea ice carry non-invasive biologging CTD tags, opportunistically offloading ocean data to the buoy.",
-      points: [
-        "Acoustic 12.5 kHz FSK hydrophone uplink harvests subsea seal profiles.",
-        "Burst LoRa RF packet transmission upon seal surface breathing in ice leads.",
-        "Bypasses pack ice barriers to map uncharted under-ice coastal polynyas."
-      ],
-      metrics: [
-        { label: "SEAL POD", val: "4 Tags" },
-        { label: "DIVE RECORD", val: "184m" },
-        { label: "ACOUSTIC RANGE", val: "800m" }
-      ]
-    },
-    {
-      id: 6,
-      timeWindow: "01:40 - 02:00",
-      phaseTag: "PHASE 6 // TELEMETRY & BASE",
-      title: "Bharati Station & ISRO Satellite",
-      subTitle: "National Polar Cyber-Physical Infrastructure (ISRO Sync)",
-      icon: ShieldCheck,
-      desc: "Real-time polar ocean telemetry relays to India's permanent Antarctic station, Bharati, and uplinks directly to ISRO Oceansat-3 polar-orbiting satellites.",
-      points: [
-        "Direct RF link across Larsemann Hills coastal base station receiver.",
-        "Syncs with NCPOR oceanographic climate models for Southern Ocean monitoring.",
-        "Fully autonomous, self-healing polar IoT architecture ready for deployment."
-      ],
-      metrics: [
-        { label: "DOWNLINK", val: "Bharati Base" },
-        { label: "SATELLITE", val: "Oceansat-3" },
-        { label: "STATUS", val: "100% OK" }
-      ]
-    }
-  ];
-
-  const currentSlideIndex = Math.min(5, Math.floor(tourSeconds / 20));
+  const currentSlideIndex = Math.min(slides.length - 1, Math.floor(tourSeconds / SLIDE_SECONDS));
   const currentSlide = slides[currentSlideIndex] || slides[0];
   const Icon = currentSlide.icon;
+  const slideCount = String(slides.length).padStart(2, '0');
+  const slideNumber = String(currentSlideIndex + 1).padStart(2, '0');
 
   // Problem 3: Dynamic 4-corner positions with slight coordinates randomization to never block 3D center
   const [cornerIndex, setCornerIndex] = useState(0);
@@ -198,14 +88,14 @@ export default function TourPresentationOverlay({
   };
 
   return (
-    <div className="tour-presentation-hud oswald-modal" role="region" aria-label="Slide Show Executive Presentation">
+    <div className="tour-presentation-hud oswald-modal" role="region" aria-label="Slide show">
       {/* Cinematic Top Letterbox Bar */}
       <div className="tour-cinematic-header">
         <div className="tour-header-left">
           <div className="tour-live-dot pulse-anim" />
           <div className="tour-header-titles">
-            <span className="tour-title-super oswald-badge">SIH-26065 GRAND FINALE // EXECUTIVE SLIDE SHOW</span>
-            <span className="tour-title-main oswald-bold">Autonomous Dual-Layer Polar Observatory</span>
+            <span className="tour-title-super oswald-badge">SIH 26065 · Team Dhruva_1 · Slide show</span>
+            <span className="tour-title-main oswald-bold">Dhruva Setu: an ocean buoy for polar water</span>
           </div>
         </div>
 
@@ -218,14 +108,14 @@ export default function TourPresentationOverlay({
                 type="button"
                 className={`timeline-step-pip ${idx === currentSlideIndex ? 'active' : (idx < currentSlideIndex ? 'completed' : '')}`}
                 onClick={() => onGoToSlide && onGoToSlide(idx)}
-                title={`Jump to Slide ${idx + 1}: ${s.title}`}
+                title={`Slide ${idx + 1}: ${s.title}`}
               >
-                <span className="step-num number-bebas">0{idx + 1}</span>
+                <span className="step-num number-bebas">{String(idx + 1).padStart(2, '0')}</span>
               </button>
             ))}
           </div>
           <div className="tour-clock-badge number-bebas">
-            {formatMinutes(tourSeconds)} / {formatMinutes(totalSeconds)} (120S)
+            {formatMinutes(tourSeconds)} / {formatMinutes(totalSeconds)}
           </div>
         </div>
 
@@ -234,10 +124,10 @@ export default function TourPresentationOverlay({
             type="button"
             className="tour-exit-btn oswald-bold"
             onClick={onExitTour}
-            title="Exit Presentation Slide Show [Esc]"
+            title="Leave the slide show (Esc)"
           >
             <X size={15} />
-            <span>EXIT SLIDE SHOW [ESC]</span>
+            <span>End slides</span>
           </button>
         </div>
       </div>
@@ -261,9 +151,8 @@ export default function TourPresentationOverlay({
           /* Sleek Minimized Bottom Bar for Mobile: 100% 3D Viewability */
           <div className="tour-minimized-bar" onClick={() => setIsMobileMinimized(false)}>
             <div className="tour-min-info">
-              <span className="slide-counter-badge number-bebas">0{currentSlideIndex + 1}/06</span>
+              <span className="slide-counter-badge number-bebas">{slideNumber}/{slideCount}</span>
               <span className="tour-min-title oswald-bold">{currentSlide.title}</span>
-              <span className="tour-min-time number-bebas">{currentSlide.timeWindow}</span>
             </div>
             <div className="tour-min-actions" onClick={(e) => e.stopPropagation()}>
               <button
@@ -288,11 +177,11 @@ export default function TourPresentationOverlay({
                 type="button"
                 className="tour-min-expand-btn oswald-bold"
                 onClick={() => setIsMobileMinimized(false)}
-                title="Expand Full Slide Card"
-                aria-label="Expand Full Slide Card"
+                title="Show the whole slide"
+                aria-label="Show the whole slide"
               >
                 <ChevronUp size={15} />
-                <span>EXPAND</span>
+                <span>Open</span>
               </button>
             </div>
           </div>
@@ -300,30 +189,29 @@ export default function TourPresentationOverlay({
           <>
             <div className="tour-card-header">
               <div className="tour-slide-badge-row">
-                <span className="slide-phase-badge oswald-badge">{currentSlide.phaseTag}</span>
-                <span className="slide-counter-badge number-bebas">SLIDE 0{currentSlideIndex + 1} / 06</span>
-                <span className="slide-time-badge number-bebas">{currentSlide.timeWindow}</span>
+                <span className="slide-phase-badge oswald-badge">{currentSlide.tag}</span>
+                <span className="slide-counter-badge number-bebas">{slideNumber} / {slideCount}</span>
 
                 {/* Mobile Peek/Minimize Toggle Button */}
                 <button
                   type="button"
                   className="slide-peek-btn oswald-bold"
                   onClick={() => setIsMobileMinimized(true)}
-                  title="Minimize card to peek at 3D simulation"
-                  aria-label="Minimize card to peek at 3D simulation"
+                  title="Fold the slide away to see the picture"
+                  aria-label="Fold the slide away to see the picture"
                 >
                   <ChevronDown size={14} />
-                  <span>PEEK 3D</span>
+                  <span>Fold</span>
                 </button>
 
                 <button
                   type="button"
                   className="slide-reposition-btn oswald-bold"
                   onClick={handleCycleCorner}
-                  title="Relocate Slide to Another Corner (Keep 3D View Clear)"
+                  title="Move the slide to another corner"
                 >
                   <Move size={12} />
-                  <span>REPOSITION [⤢]</span>
+                  <span>Move</span>
                 </button>
               </div>
 
@@ -354,15 +242,15 @@ export default function TourPresentationOverlay({
             <div className="tour-slide-metrics-strip">
               {currentSlide.metrics.map((m, mIdx) => (
                 <div key={mIdx} className="slide-metric-item">
-                  <span className="metric-label oswald-bold">{m.label}:</span>
-                  <span className="metric-val number-bebas">{m.val}</span>
+                  <span className="metric-label oswald-bold">{m[0]}</span>
+                  <span className="metric-val number-bebas">{m[1]}</span>
                 </div>
               ))}
             </div>
 
             {/* Swipe gesture hint on mobile */}
             <div className="tour-mobile-swipe-hint oswald-sub">
-              <span>⇄ SWIPE LEFT / RIGHT TO CHANGE SLIDE</span>
+              <span>Swipe left or right for the next slide</span>
             </div>
 
             {/* Next & Previous Slide Buttons with Full Functionality */}
@@ -374,11 +262,11 @@ export default function TourPresentationOverlay({
                 title="Previous Slide"
               >
                 <ChevronLeft size={16} />
-                <span>PREV SLIDE</span>
+                <span>Back</span>
               </button>
 
               <span className="slide-nav-indicator number-bebas">
-                0{currentSlideIndex + 1} / 06
+                {slideNumber} / {slideCount}
               </span>
 
               <button
@@ -387,7 +275,7 @@ export default function TourPresentationOverlay({
                 onClick={handleNextSlide}
                 title="Next Slide"
               >
-                <span>NEXT SLIDE</span>
+                <span>Next</span>
                 <ChevronRight size={16} />
               </button>
             </div>
@@ -398,12 +286,11 @@ export default function TourPresentationOverlay({
       {/* Cinematic Bottom HUD Ribbon */}
       <div className="tour-cinematic-footer">
         <div className="footer-left-status oswald-sub">
-          <span>REGION: <strong className="accent-cyan oswald-bold">{activeRegion?.shortName || "PRYDZ BAY MIZ"}</strong></span>
-          <span>DEPTH: <strong className="accent-amber number-bebas">{currentDepth.toFixed(1)}M</strong></span>
-          <span>ORBITAL SYNC: <strong className="accent-green oswald-bold">ISRO OCEANSAT-3 LOCKED</strong></span>
+          <span>Place: <strong className="accent-cyan oswald-bold">{activeRegion?.shortName || 'PRYDZ BAY'}</strong></span>
+          <span>Scene, simulated: <strong className="oswald-bold">{sceneLine}</strong></span>
         </div>
         <div className="footer-right-tip oswald-body">
-          Slide Show Presentation • Auto Corner Repositioning Active • Press [Esc] to exit
+          Designed, not yet built: every figure is a design value · Esc ends the slides
         </div>
       </div>
     </div>

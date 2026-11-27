@@ -24,12 +24,15 @@ const pick = (random, list) => list[Math.min(list.length - 1, Math.floor(random(
 
 /**
  * The looks a season can take. Numbers are ranges; the seed picks inside them.
- * Sun elevation is in degrees above the horizon; negative is below it.
+ * Sun elevation is in degrees above the horizon; negative is below it. Air is the temperature of the
+ * air in °C and wind its speed in m/s, in the ranges that coast of Prydz Bay sees in that season.
  */
 const LOOKS = {
   summer: [
     {
       id: 'low_sun',
+      air: [-4, 0],
+      wind: [3, 8],
       title: 'Low sun',
       sunElevation: [5, 11],
       haze: [0.35, 0.6],
@@ -41,6 +44,8 @@ const LOOKS = {
     },
     {
       id: 'clear_day',
+      air: [-3, 1],
+      wind: [2, 7],
       title: 'Clear cold day',
       sunElevation: [17, 27],
       haze: [0.12, 0.3],
@@ -52,6 +57,8 @@ const LOOKS = {
     },
     {
       id: 'high_overcast',
+      air: [-3, 0],
+      wind: [4, 10],
       title: 'High overcast',
       sunElevation: [12, 22],
       haze: [0.5, 0.75],
@@ -65,6 +72,8 @@ const LOOKS = {
   spring: [
     {
       id: 'broken_cloud',
+      air: [-12, -6],
+      wind: [4, 11],
       title: 'Broken cloud',
       sunElevation: [10, 20],
       haze: [0.3, 0.5],
@@ -76,6 +85,8 @@ const LOOKS = {
     },
     {
       id: 'sleet',
+      air: [-5, -1],
+      wind: [9, 15],
       title: 'Sleet',
       sunElevation: [8, 16],
       haze: [0.65, 0.85],
@@ -89,6 +100,8 @@ const LOOKS = {
   autumn: [
     {
       id: 'blizzard',
+      air: [-16, -9],
+      wind: [18, 28],
       title: 'Blizzard',
       sunElevation: [4, 10],
       haze: [0.85, 1.0],
@@ -100,6 +113,8 @@ const LOOKS = {
     },
     {
       id: 'freeze_up',
+      air: [-14, -8],
+      wind: [4, 10],
       title: 'Freeze-up, low sky',
       sunElevation: [3, 8],
       haze: [0.55, 0.8],
@@ -113,23 +128,27 @@ const LOOKS = {
   winter: [
     {
       id: 'polar_night',
+      air: [-28, -18],
+      wind: [2, 8],
       title: 'Polar night, aurora',
       sunElevation: [-16, -10],
       haze: [0.15, 0.35],
       cloud: [0.0, 0.25],
       sea: [0.6, 1.0],
-      ice: [0.6, 1.0],
+      ice: [0.8, 1.0],
       snow: [0.0, 0.1],
       warmth: 0.0,
     },
     {
       id: 'noon_twilight',
+      air: [-24, -14],
+      wind: [3, 10],
       title: 'Noon twilight',
       sunElevation: [-5, -1.5],
       haze: [0.3, 0.5],
       cloud: [0.1, 0.4],
       sea: [0.7, 1.1],
-      ice: [0.6, 1.0],
+      ice: [0.8, 1.0],
       snow: [0.0, 0.15],
       warmth: 0.8,
     },
@@ -173,6 +192,11 @@ export function composeScene(seed, season = 'summer') {
   const iceCover = range(random, look.ice[0], look.ice[1]);
   const snow = range(random, look.snow[0], look.snow[1]);
   const swellBearing = range(random, 0, 360);
+  // The weather that is only read, not drawn, has numbers of its own, so that a seed still gives
+  // the picture it gave before these were added.
+  const weather = mulberry32(seed * 131 + SEASON_KEYS.indexOf(season) * 53 + 17);
+  const airTemperature = range(weather, look.air[0], look.air[1]);
+  const windSpeed = range(weather, look.wind[0], look.wind[1]);
 
   const night = sunElevation < -8;
   const twilight = sunElevation < 0 && !night;
@@ -286,6 +310,7 @@ export function composeScene(seed, season = 'summer') {
     },
     ice: { cover: iceCover },
     snow: { rate: snow },
+    air: { temperature: airTemperature, wind: windSpeed },
     exposure: night ? 1.25 : twilight ? 1.1 : 0.82 + cloud * 0.12,
   };
 }
@@ -295,4 +320,53 @@ export function describeScene(scene) {
   const height = scene.sea.state < 0.8 ? 'slight sea' : scene.sea.state < 1.2 ? 'moderate sea' : 'heavy sea';
   const ice = scene.ice.cover < 0.4 ? 'open pack' : scene.ice.cover < 0.75 ? 'close pack' : 'very close pack';
   return `${scene.title} · ${height} · ${ice}`;
+}
+
+// Seawater at the surface of this sea, and what it takes for the buoy to cast its pod.
+export const SEA_TEMPERATURE = -1.8;
+const INSIDE_LIMIT = -2.0;
+const ICE_COVER_FROZEN_IN = 0.75;
+
+/**
+ * The temperature inside the hull, with 10 mm of foam above the waterline and no heat of its own.
+ * The project file calculates -2.6 °C at -20 °C of air and -3.1 °C at -30 °C (§12.6): the sea holds
+ * the hull within a degree or so of itself, and the air pulls it by about 4.4 % of the difference.
+ */
+export function insideTemperature(airTemperature) {
+  return SEA_TEMPERATURE + 0.044 * (airTemperature - SEA_TEMPERATURE);
+}
+
+/**
+ * What the rest of the application needs to know of a scene, as plain numbers and words.
+ *
+ * The state follows the ice rule of the project file (§9.3): a hull that lies still in close ice,
+ * in water at its freezing point, is frozen in: state ICE, one status message a day, and the pod
+ * stays home. Even in open water there is no cast while the inside of the hull is colder than
+ * -2 °C, because a wet line would freeze on the drum.
+ */
+export function summariseScene(scene) {
+  const air = scene.air.temperature;
+  const inside = insideTemperature(air);
+  const frozenIn = scene.ice.cover >= ICE_COVER_FROZEN_IN;
+  let reason = '';
+  if (frozenIn) {
+    reason = 'Ice state: the hull lies in very close ice, so the pod stays in its tube.';
+  } else if (inside < INSIDE_LIMIT) {
+    reason = `No cast: it is ${inside.toFixed(1)} °C inside the hull, and below -2 °C a wet line freezes on the drum.`;
+  }
+  return {
+    seed: scene.seed,
+    season: scene.season,
+    look: scene.lookId,
+    line: describeScene(scene),
+    airTemperature: air,
+    windSpeed: scene.air.wind,
+    insideTemperature: inside,
+    iceCover: scene.ice.cover,
+    seaState: scene.sea.state,
+    night: scene.night,
+    state: frozenIn ? 'ICE' : 'NORMAL',
+    castAllowed: !frozenIn && inside >= INSIDE_LIMIT,
+    reason,
+  };
 }

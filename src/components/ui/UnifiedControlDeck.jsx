@@ -1,60 +1,62 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Anchor, Waves, Eye, Layers, Box, Cpu, Radio, ChevronLeft, ChevronRight,
+  Waves, Eye, Layers, Box, Cpu, Radio, ChevronLeft, ChevronRight,
   Crosshair, ArrowDownToLine, PackageOpen, CircleDot, LayoutGrid
 } from 'lucide-react';
 import { CONFIG } from '../../constants/config';
+import { surfaceLayer } from '../../constants/surfaceLayer';
 
-// The eight views, in the order of their keys.
+// The seven views, in the order of their keys.
 export const ALL_CAMS = [
-  { id: 'wide', num: 1, label: 'Wide', fullName: 'The buoy in its sea', icon: Layers, group: 'SURFACE' },
-  { id: 'buoy', num: 2, label: 'Buoy', fullName: 'Hull DHRUVA-H2.3 afloat', icon: CircleDot, group: 'SURFACE' },
-  { id: 'electronics_a', num: 3, label: 'Lid', fullName: 'Lid, solar panels and antenna cap', icon: Radio, group: 'SURFACE' },
-  { id: 'electronics', num: 4, label: 'Electronics', fullName: 'Electronics on the inspection table', icon: Cpu, group: 'SURFACE' },
-  { id: 'electronics_c', num: 5, label: 'Keel', fullName: 'Keel can, cradle tube and ring keel', icon: Box, group: 'SUBSEA' },
-  { id: 'ctd', num: 6, label: 'Pod', fullName: 'Profiling pod on its tether', icon: Waves, group: 'SUBSEA' },
-  { id: 'seal', num: 7, label: 'Seals', fullName: 'Weddell seals carrying the tag', icon: Eye, group: 'BIOLOGGER' },
-  { id: 'anchor', num: 8, label: 'Anchor', fullName: 'Mooring anchor on the sea floor', icon: Anchor, group: 'SUBSEA' }
+  { id: 'wide', num: 1, label: 'Wide', fullName: 'The buoy in its sea', icon: Layers },
+  { id: 'buoy', num: 2, label: 'Buoy', fullName: 'Hull DHRUVA-H2.3 afloat', icon: CircleDot },
+  { id: 'lid', num: 3, label: 'Lid', fullName: 'The lid, from above', icon: Radio },
+  { id: 'electronics', num: 4, label: 'Electronics', fullName: 'On the bench: lid off, the carrier board lifted out', icon: Cpu },
+  { id: 'keel', num: 5, label: 'Keel', fullName: 'Under water: keel can, cradle tube and ring keel', icon: Box },
+  { id: 'ctd', num: 6, label: 'Pod', fullName: 'The profiling pod on its line', icon: Waves },
+  { id: 'seal', num: 7, label: 'Seals', fullName: 'Weddell seals, and the idea of a tag', icon: Eye },
 ];
 
-export const CAMERA_GROUPS = ['SURFACE', 'SUBSEA', 'BIOLOGGER'].map((title) => ({
-  title,
-  cams: ALL_CAMS.filter((cam) => cam.group === title)
-}));
+const POD_WORDS = {
+  stowed: 'stowed',
+  measuring: 'measuring',
+  down: 'going down',
+  dwell: 'at 10 m',
+  up: 'coming up',
+  moving: 'moving',
+};
 
 /**
- * The strip along the bottom: what the instruments read, where the camera stands, what can be done.
+ * The strip along the bottom: what the pod is doing, where the camera stands, what can be done.
  *
- *   left    line paid out, water temperature at the pod, the seal link (all simulated)
- *   middle  the eight views, one press each (keys 1 to 8, [ and ] to step)
+ *   left    the pod, the line paid out, the water at its probes, the seal tag (all simulated)
+ *   middle  the seven views, one press each (keys 1 to 7, [ and ] to step)
  *   right   cast the pod, open the hull, keep the camera on the pod (key L)
  */
 export default function UnifiedControlDeck({
-  currentDepth,
-  activeRegion,
+  lineOut = 0,
+  podState = 'stowed',
+  season = 'summer',
+  sceneInfo = null,
+  onCast,
   cameraPreset,
   onChangeCamera,
   sealBreachData,
   isFollowingCTD,
   onDisengageCTD,
   onEngageCTD,
-  isAutoProfiling = false,
-  onToggleAutoProfile,
   explodedView = false,
   onToggleExploded,
   isTourRunning = false
 }) {
-  // On a narrow screen the eight views fold into a sheet that opens above the strip.
+  // On a narrow screen the views fold into a sheet that opens above the strip.
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const hydro = activeRegion?.hydrography || {
-    haloclineDepth: CONFIG.HALOCLINE_DEPTH_M,
-    surfaceTemp: CONFIG.HALOCLINE_T_SURF,
-    deepTemp: CONFIG.HALOCLINE_T_DEEP,
-    transitionWidth: 12.0
-  };
-  const mix = 1.0 / (1.0 + Math.exp(-(currentDepth - hydro.haloclineDepth) / (hydro.transitionWidth || 12.0)));
-  const waterTemp = hydro.surfaceTemp + mix * (hydro.deepTemp - hydro.surfaceTemp);
+  const probesOut = lineOut > 0.05;
+  const probeDepth = lineOut + CONFIG.STOWED_PROBE_DEPTH_M;
+  const water = surfaceLayer(season, probeDepth);
+  const isCasting = podState === 'down' || podState === 'dwell' || podState === 'up';
+  const castAllowed = sceneInfo ? sceneInfo.castAllowed : true;
 
   const currentIndex = Math.max(
     0,
@@ -62,7 +64,8 @@ export default function UnifiedControlDeck({
       (cam) =>
         cam.id === cameraPreset ||
         (cam.id === 'electronics' && (cameraPreset === 'electronics_b' || cameraPreset === 'exploded')) ||
-        (cam.id === 'electronics_a' && cameraPreset === 'opened')
+        (cam.id === 'lid' && (cameraPreset === 'electronics_a' || cameraPreset === 'opened')) ||
+        (cam.id === 'keel' && cameraPreset === 'electronics_c')
     )
   );
   const activeCam = ALL_CAMS[currentIndex];
@@ -88,11 +91,8 @@ export default function UnifiedControlDeck({
     const onKeyDown = (event) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) || event.target?.isContentEditable) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      // Keys 1 to 7 are handled by the application; this strip adds the eighth view, the brackets and L.
-      if (event.key === '8') {
-        event.preventDefault();
-        selectCam('anchor');
-      } else if (event.key === '[') {
+      // Keys 1 to 7 are handled by the application; this strip adds the brackets and L.
+      if (event.key === '[') {
         event.preventDefault();
         step(-1);
       } else if (event.key === ']') {
@@ -113,6 +113,11 @@ export default function UnifiedControlDeck({
 
   const ActiveIcon = activeCam.icon;
   const sealUp = !!sealBreachData?.isBreaching;
+  const castTitle = !castAllowed
+    ? sceneInfo.reason
+    : isCasting
+      ? 'A cast is under way'
+      : 'Lower the pod until its probes are 10 m down, and bring it back. Shown ten times faster than the winch runs: a real cast takes about three minutes each way.';
 
   return (
     <div className="deck" role="region" aria-label="Readouts, views and controls">
@@ -140,23 +145,32 @@ export default function UnifiedControlDeck({
 
       <div className="deck-bar">
         <div className="deck-readouts" aria-label="Readouts, simulated">
-          <div className="deck-readout" title="Tether paid out by the winch (simulated)">
+          <div className={`deck-readout ${isCasting ? 'is-active' : ''}`} title="Where the pod is: stowed in its tube, measuring just under the hull, or on a cast (simulated)">
+            <span className="deck-readout-label">Pod</span>
+            <span className="deck-readout-value deck-readout-text">{POD_WORDS[podState] || podState}</span>
+          </div>
+          <div className="deck-readout" title="Line off the drum, counted from the pod stowed in its tube (simulated)">
             <span className="deck-readout-label">Line out</span>
             <span className="deck-readout-value">
-              {currentDepth.toFixed(0)}
+              {lineOut < 1 ? lineOut.toFixed(2) : lineOut.toFixed(1)}
               <span className="deck-unit">m</span>
             </span>
           </div>
-          <div className="deck-readout" title="Water temperature at the depth of the pod (simulated)">
+          <div
+            className="deck-readout"
+            title={probesOut
+              ? `Water at the probes, ${probeDepth.toFixed(1)} m down: ${water.temperature.toFixed(2)} °C, salinity ${water.salinity.toFixed(1)} (simulated)`
+              : 'The pod is in its dry tube: its probes are not in the water'}
+          >
             <span className="deck-readout-label">Water</span>
             <span className="deck-readout-value">
-              {waterTemp.toFixed(1)}
+              {probesOut ? water.temperature.toFixed(1) : '–'}
               <span className="deck-unit">°C</span>
             </span>
           </div>
-          <div className={`deck-readout ${sealUp ? 'is-active' : ''}`} title="A tag can reach the buoy only while its seal is at the surface (simulated)">
+          <div className={`deck-readout ${sealUp ? 'is-active' : ''}`} title="An idea of the entry: a tag could reach the buoy only while its seal is at the surface (simulated)">
             <span className="deck-readout-label">Seal tag</span>
-            <span className="deck-readout-value deck-readout-text">{sealUp ? 'sending' : 'under water'}</span>
+            <span className="deck-readout-value deck-readout-text">{sealUp ? 'at the surface' : 'under water'}</span>
           </div>
         </div>
 
@@ -200,19 +214,21 @@ export default function UnifiedControlDeck({
         </nav>
 
         <div className="deck-actions">
-          {onToggleAutoProfile && (
+          {onCast && (
             <button
               type="button"
-              className={`deck-action ${isAutoProfiling ? 'is-on' : ''}`}
-              aria-pressed={isAutoProfiling}
+              className={`deck-action ${isCasting ? 'is-on' : ''}`}
+              aria-pressed={isCasting}
+              aria-disabled={!castAllowed}
+              disabled={!castAllowed || isCasting}
               onClick={() => {
-                onToggleAutoProfile();
-                if (!isAutoProfiling) selectCam('ctd');
+                onCast();
+                selectCam('ctd');
               }}
-              title={isAutoProfiling ? 'Stop the cast where it is' : 'Lower the pod to 200 m and bring it back, again and again'}
+              title={castTitle}
             >
               <ArrowDownToLine size={14} aria-hidden="true" />
-              <span>{isAutoProfiling ? 'Casting' : 'Cast'}</span>
+              <span>{!castAllowed ? 'No cast' : isCasting ? 'Casting' : 'Cast'}</span>
             </button>
           )}
           {onToggleExploded && (
@@ -221,7 +237,7 @@ export default function UnifiedControlDeck({
               className={`deck-action ${explodedView ? 'is-on' : ''}`}
               aria-pressed={explodedView}
               onClick={toggleHull}
-              title={explodedView ? 'Close the hull' : 'Lift the lid and the winch deck off the hull'}
+              title={explodedView ? 'Close the hull' : 'Lift the lid, the hood of the winch and the deck out of the hull'}
             >
               <PackageOpen size={14} aria-hidden="true" />
               <span>{explodedView ? 'Hull open' : 'Open hull'}</span>

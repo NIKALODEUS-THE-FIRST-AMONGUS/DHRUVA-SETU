@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import gsap from 'gsap';
 import { createOceanSurface } from './OceanVFX';
-import { UNITS_PER_METRE, SEABED_Y } from './sceneScale';
+import { UNITS_PER_METRE } from './sceneScale';
 import { createSky } from './SkyVFX';
-import { composeScene, describeScene } from './scenePresets';
+import { composeScene, describeScene, summariseScene } from './scenePresets';
 import { createAtmosphere } from './AtmosphereVFX';
 import { createPolarGlaciers } from './GlacierIceVFX';
 import { createUnderwaterVFX } from './UnderwaterVFX';
@@ -37,19 +37,26 @@ import CurrentDriftHUD from '../ui/CurrentDriftHUD';
 const SHORE = UNITS_PER_METRE;
 const VIEWS = {
   wide: { frame: 'world', fov: 46, camera: [4.0, 4.2, 17.5], target: [0, 0.7, 0], ease: 0.05 },
-  buoy: { frame: 'buoy', fov: 38, camera: [3.4, 2.6, 6.2], target: [0, 0.3, 0], ease: 0.1 },
-  electronics_a: { frame: 'hull', fov: 38, camera: [1.7, 2.6, 3.4], target: [0, 0.85, 0], ease: 0.12 },
-  opened: { frame: 'hull', fov: 40, camera: [3.4, 4.1, 6.2], target: [0, 1.25, 0], ease: 0.12 },
-  electronics: { frame: 'hull', fov: 40, camera: [0.7, 0.4, 1.45], target: [0, 0.02, 0.22], ease: 0.12 },
-  electronics_c: { frame: 'hull', fov: 42, camera: [3.0, -2.9, 5.4], target: [0, -3.7, 0], ease: 0.12 },
-  ctd: { frame: 'pod', fov: 40, camera: [2.6, -2.4, 4.4], target: [0, 0.1, 0], ease: 0.14 },
-  seal: { frame: 'seal', fov: 40, camera: [15, 5.5, 20], target: [0, 0.4, 1.5], ease: 0.08 },
-  anchor: { frame: 'world', fov: 38, camera: [4.6, SEABED_Y + 3.4, 5.2], target: [0, SEABED_Y + 1.5, 0], ease: 0.08 },
+  buoy: { frame: 'buoy', fov: 38, camera: [3.4, 2.6, 6.2], target: [0, 0.2, 0], ease: 0.1 },
+  lid: { frame: 'hull', fov: 38, camera: [1.7, 2.7, 3.4], target: [0, 0.85, 0], ease: 0.12 },
+  // The hull opened up where it floats: lid, hood of the winch, and the deck with winch and blade.
+  opened: { frame: 'hull', fov: 42, camera: [4.9, 4.6, 8.2], target: [0, 1.75, 0], ease: 0.12 },
+  // The same on the bench, with the lens on the blade that hangs from the lifted deck.
+  electronics: { frame: 'hull', fov: 34, camera: [3.3, 1.55, 1.7], target: [0.5, 1.0, 0.0], ease: 0.12 },
+  keel: { frame: 'hull', fov: 42, camera: [3.0, -2.9, 5.4], target: [0, -3.6, 0], ease: 0.12 },
+  ctd: { frame: 'pod', fov: 40, camera: [2.3, -0.5, 3.8], target: [0, 0.05, 0], ease: 0.14 },
+  // Low beside the animal, so that the lens goes under the surface when the seal does.
+  seal: { frame: 'seal', fov: 40, camera: [15, 2.4, 20], target: [0, 0.4, 1.5], ease: 0.08 },
   station: { frame: 'world', fov: 50, camera: [-46 * SHORE, 19 * SHORE, -58 * SHORE], target: [-76 * SHORE, 12 * SHORE, -88 * SHORE], ease: 0.08 },
   ship: { frame: 'world', fov: 48, camera: [52 * SHORE, 10 * SHORE, -48 * SHORE], target: [72 * SHORE, 4 * SHORE, -68 * SHORE], ease: 0.08 },
 };
+// Names that links and older code still use.
+VIEWS.electronics_a = VIEWS.lid;
 VIEWS.electronics_b = VIEWS.electronics;
+VIEWS.electronics_c = VIEWS.keel;
 VIEWS.exploded = VIEWS.electronics;
+
+const isBenchView = (name) => name === 'electronics' || name === 'electronics_b' || name === 'exploded';
 
 const STUDIO_COLOR = new THREE.Color(0x0a0f15);
 
@@ -63,6 +70,7 @@ const _mediumColor = new THREE.Color();
 const _surface = { y: 0, slopeX: 0, slopeZ: 0, shiftX: 0, shiftZ: 0 };
 const _currentFlow = { x: 0, z: 0 };
 const _drawSize = new THREE.Vector2();
+const _toHull = new THREE.Matrix4();
 
 export default function VFXScene({
   currentDepth,
@@ -71,15 +79,11 @@ export default function VFXScene({
   vfxSettings,
   activeRegion,
   seaControls,
-  onSelectComponent,
   onSealBreachUpdate,
+  onSceneChange,
   isFollowingCTD,
   onDisengageCTD,
   season = 'summer',
-  heaterState = null,
-  onSetHeaterState,
-  onResetTrip,
-  onInjectFault,
   isTourRunning = false
 }) {
   const containerRef = useRef(null);
@@ -96,8 +100,8 @@ export default function VFXScene({
   const savedCameraStateRef = useRef(null);
   const selectPartRef = useRef(null);
   const deselectPartRef = useRef(null);
-  const heaterStateRef = useRef(heaterState);
-  heaterStateRef.current = heaterState;
+  const onSceneChangeRef = useRef(onSceneChange);
+  onSceneChangeRef.current = onSceneChange;
   const seasonRef = useRef(season);
   const telemetrySubscriberRef = useRef(null);
   const lastSealDataRef = useRef(null);
@@ -188,17 +192,11 @@ export default function VFXScene({
 
     const buoy = createAutonomousBuoy();
     pickGroup.add(buoy.buoyRoot);
-    if (buoy.mooringGroup) {
-      pickGroup.add(buoy.mooringGroup);
-    }
 
     const ctd = createCTDSonde();
     pickGroup.add(ctd.sondeGroup);
     scene.add(ctd.cableMesh);
     scene.add(ctd.trailGroup);
-    if (ctd.abyssGroup) {
-      scene.add(ctd.abyssGroup);
-    }
 
     const splash = createSplashSystem();
     scene.add(splash.group);
@@ -258,6 +256,7 @@ export default function VFXScene({
 
       sceneElementsRef.current.sceneOfDay = sceneOfDay;
       setSceneLine(describeScene(sceneOfDay));
+      if (onSceneChangeRef.current) onSceneChangeRef.current(summariseScene(sceneOfDay));
     }
 
     sceneElementsRef.current = {
@@ -285,6 +284,8 @@ export default function VFXScene({
       isFollowingCTD: false,
       cameraPreset: 'wide',
       explodedFactor: 0.0,
+      benchFactor: 0.0,
+      pickFactor: 0.0,
       targetDepth: currentDepth || 0.0,
       clock: new THREE.Clock()
     };
@@ -313,11 +314,19 @@ export default function VFXScene({
       return true;
     }
 
+    /** The part a mesh belongs to: its own, or that of whatever carries it. */
+    function partOf(object) {
+      for (let node = object; node && node !== pickGroup; node = node.parent) {
+        if (node.userData?.partId) return node.userData.partId;
+      }
+      return null;
+    }
+
     // ── Helper: Find mesh matching partId in pickGroup ──
     function findMeshForPart(partId) {
       let found = null;
       pickGroup.traverse((child) => {
-        if (!found && child.isMesh && child.userData?.partId === partId) {
+        if (!found && child.isMesh && partOf(child) === partId) {
           found = child;
         }
       });
@@ -348,7 +357,7 @@ export default function VFXScene({
       if (!partId) return;
       const matched = [];
       pickGroup.traverse((child) => {
-        if (child.isMesh && child.userData?.partId === partId && child.material) {
+        if (child.isMesh && partOf(child) === partId && child.material) {
           matched.push(child);
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           mats.forEach((mat) => {
@@ -370,7 +379,7 @@ export default function VFXScene({
     function applyDimming(selectedId) {
       pickGroup.traverse((child) => {
         if (child.isMesh && child.material) {
-          const isSelected = child.userData?.partId === selectedId;
+          const isSelected = partOf(child) === selectedId;
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           mats.forEach((mat) => {
             if (!mat.userData._dimSaved) {
@@ -411,7 +420,10 @@ export default function VFXScene({
       });
     }
 
-    // ── Part Selection & Camera Flight ──
+    // ── Picking a part, and the flight of the lens to it ──
+    // While a part of the hull is picked the lens is carried in the frame of the hull: these are its
+    // place and its subject in that frame.
+    const pick = { active: false, flying: false, cameraLocal: new THREE.Vector3(), targetLocal: new THREE.Vector3() };
     const selectPart = (partId) => {
       if (!partId) {
         deselectPart();
@@ -434,33 +446,16 @@ export default function VFXScene({
       setHoveredPart(null);
 
       applyDimming(partId);
+      // A part that is shut inside the hull is shown with the hull opened up.
+      gsap.to(sceneElementsRef.current, { pickFactor: part.open ? 1.0 : 0.0, duration: 0.9, ease: 'power2.inOut' });
 
       const pose = part.cameraPose;
+      gsap.killTweensOf(camera.position);
+      gsap.killTweensOf(controls.target);
+      gsap.killTweensOf(camera);
+      gsap.killTweensOf(pick.cameraLocal);
+      gsap.killTweensOf(pick.targetLocal);
       if (pose) {
-        isTransitioningRef.current = true;
-        gsap.killTweensOf(camera.position);
-        gsap.killTweensOf(controls.target);
-        gsap.killTweensOf(camera);
-
-        gsap.to(camera.position, {
-          x: pose.pos[0],
-          y: pose.pos[1],
-          z: pose.pos[2],
-          duration: 0.9,
-          ease: "power2.inOut",
-          onComplete: () => {
-            isTransitioningRef.current = false;
-          }
-        });
-
-        gsap.to(controls.target, {
-          x: pose.target[0],
-          y: pose.target[1],
-          z: pose.target[2],
-          duration: 0.9,
-          ease: "power2.inOut"
-        });
-
         gsap.to(camera, {
           fov: pose.fov,
           duration: 0.9,
@@ -468,13 +463,46 @@ export default function VFXScene({
           onUpdate: () => camera.updateProjectionMatrix()
         });
       }
-
-      if (onSelectComponent) {
-        onSelectComponent(part.specKey || partId);
+      if (pose && pose.follow) {
+        // The pod and the seals move: the frame loop carries the lens along with them.
+        pick.active = false;
+      } else if (pose) {
+        // The hull rides the waves, so the lens rides with it: the pose is in the frame of the hull,
+        // and the flight to it is flown in that frame.
+        isTransitioningRef.current = true;
+        buoy.buoyRoot.updateMatrixWorld(true);
+        _toHull.copy(buoy.buoyRoot.matrixWorld).invert();
+        pick.cameraLocal.copy(camera.position).applyMatrix4(_toHull);
+        pick.targetLocal.copy(controls.target).applyMatrix4(_toHull);
+        pick.active = true;
+        pick.flying = true;
+        gsap.to(pick.cameraLocal, {
+          x: pose.pos[0],
+          y: pose.pos[1],
+          z: pose.pos[2],
+          duration: 0.9,
+          ease: "power2.inOut",
+          onComplete: () => {
+            pick.flying = false;
+            isTransitioningRef.current = false;
+          }
+        });
+        gsap.to(pick.targetLocal, {
+          x: pose.target[0],
+          y: pose.target[1],
+          z: pose.target[2],
+          duration: 0.9,
+          ease: "power2.inOut"
+        });
       }
     };
 
     const deselectPart = () => {
+      gsap.to(sceneElementsRef.current, { pickFactor: 0.0, duration: 0.9, ease: 'power2.inOut' });
+      gsap.killTweensOf(pick.cameraLocal);
+      gsap.killTweensOf(pick.targetLocal);
+      pick.active = false;
+      pick.flying = false;
       restoreDimming();
       restoreHoverMaterials();
       setSelectedPartId(null);
@@ -728,7 +756,7 @@ export default function VFXScene({
       const bottomCable = new THREE.Vector3(cableArr[bottomIdx], cableArr[bottomIdx + 1], cableArr[bottomIdx + 2]);
       
       const topDist = topCable.distanceTo(wExit);
-      const eyeletPos = new THREE.Vector3(0, 0.98, 0).applyMatrix4(ctd.sondeGroup.matrixWorld);
+      const eyeletPos = new THREE.Vector3(0, 116 / 128, 0).applyMatrix4(ctd.sondeGroup.matrixWorld);
       const bottomDist = bottomCable.distanceTo(eyeletPos);
       const tetherConnected = topDist < 0.05 && bottomDist < 0.05;
 
@@ -783,6 +811,18 @@ export default function VFXScene({
       if (!partMeshes.has(partId)) partMeshes.set(partId, findMeshForPart(partId));
       return partMeshes.get(partId);
     }
+    /** Where the lines of a part end, in the world: the place its entry names, or the middle of its mesh. */
+    function anchorOfPart(part, target) {
+      if (part.anchor) {
+        target.set(part.anchor[0], part.anchor[1], part.anchor[2]).applyMatrix4(buoy.frameOf(part.id).matrixWorld);
+        return true;
+      }
+      const mesh = meshOfPart(part.id);
+      if (!mesh) return false;
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      target.copy(mesh.geometry.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
+      return true;
+    }
 
     const stepSimulationFrame = (t, dt) => {
       const buoyX = buoy.buoyRoot.position.x;
@@ -823,11 +863,21 @@ export default function VFXScene({
         });
       }
 
-      const isBursting = sealBreachRef.current ? sealBreachRef.current.isBreaching : false;
-      const isInspecting = !!(sceneElementsRef.current.cameraPreset?.startsWith('electronics'));
-      buoy.update(t, waveElev, waveSurgeX, waveSurgeZ, sceneElementsRef.current.explodedFactor || 0, pitch, roll, isBursting, dt, _currentFlow, isInspecting, heaterStateRef.current);
+      const state = sceneElementsRef.current;
+      const targetDepth = state.targetDepth || 0;
+      buoy.update({
+        time: t,
+        delta: dt,
+        waveElevation: waveElev,
+        surgeX: waveSurgeX,
+        surgeZ: waveSurgeZ,
+        pitch,
+        roll,
+        exploded: Math.max(state.explodedFactor || 0, state.benchFactor || 0, state.pickFactor || 0),
+        onBench: isBenchView(state.cameraPreset),
+        lineOut: targetDepth,
+      });
 
-      const targetDepth = sceneElementsRef.current.targetDepth || 0;
       ctd.update(t, targetDepth, buoy, _currentFlow, dt);
 
       const sealData = seal.update(t, buoy.buoyRoot.position);
@@ -885,7 +935,7 @@ export default function VFXScene({
       stepSimulationFrame(time, delta);
 
       const preset = elements.cameraPreset;
-      const isPartB = preset === 'electronics' || preset === 'electronics_b' || preset === 'exploded';
+      const isPartB = isBenchView(preset);
 
       // ── What the lens is in: air, water, or the studio of the electronics view ──
       const below = camera.position.y < ocean.getWaveHeight(camera.position.x, camera.position.z) - 0.03;
@@ -928,12 +978,11 @@ export default function VFXScene({
       sunLight.position.copy(buoy.buoyRoot.position).addScaledVector(lightDirection, 60);
       sunLight.target.updateMatrixWorld();
 
-      // ── Lines from the selected part to the parts it is wired to ──
+      // ── Lines from the selected part to the parts it goes with ──
       if (selectedPartIdRef.current && (isTransitioningRef.current || tick % 3 === 0)) {
         const selPart = getPartById(selectedPartIdRef.current);
-        const selMesh = selPart ? meshOfPart(selectedPartIdRef.current) : null;
-        if (selMesh) {
-          selMesh.getWorldPosition(_selWorld).project(camera);
+        if (selPart && anchorOfPart(selPart, _selWorld)) {
+          _selWorld.project(camera);
           const w = container.clientWidth;
           const h = container.clientHeight;
           const targetX = (_selWorld.x * 0.5 + 0.5) * w;
@@ -941,9 +990,8 @@ export default function VFXScene({
           const nodes = [];
           for (const connId of (selPart.connectsTo || [])) {
             const connPart = getPartById(connId);
-            const connMesh = meshOfPart(connId);
-            if (connPart && connMesh) {
-              connMesh.getWorldPosition(_connWorld).project(camera);
+            if (connPart && anchorOfPart(connPart, _connWorld)) {
+              _connWorld.project(camera);
               if (_connWorld.z < 1.0) {
                 nodes.push({
                   id: connId,
@@ -961,7 +1009,20 @@ export default function VFXScene({
       }
 
       // ── The lens keeps its subject ──
-      if (!isTransitioningRef.current && !selectedPartIdRef.current) {
+      const selectedPose = selectedPartIdRef.current ? getPartById(selectedPartIdRef.current)?.cameraPose : null;
+      if (selectedPose && selectedPose.follow) {
+        // A part of the pod or on a seal: the pose rides with what carries it.
+        if (selectedPose.follow === 'seal') _anchor.copy(seal.sealRoot.position);
+        else ctd.sondeGroup.getWorldPosition(_anchor);
+        _viewCamera.set(selectedPose.pos[0], selectedPose.pos[1], selectedPose.pos[2]).add(_anchor);
+        _viewTarget.set(selectedPose.target[0], selectedPose.target[1], selectedPose.target[2]).add(_anchor);
+        camera.position.lerp(_viewCamera, 0.08);
+        controls.target.lerp(_viewTarget, 0.12);
+      } else if (pick.active) {
+        // A part of the hull: the lens keeps its place in the frame of the hull as the hull moves.
+        camera.position.copy(pick.cameraLocal).applyMatrix4(buoy.buoyRoot.matrixWorld);
+        controls.target.copy(pick.targetLocal).applyMatrix4(buoy.buoyRoot.matrixWorld);
+      } else if (!isTransitioningRef.current && !selectedPartIdRef.current) {
         const followsPod = elements.isFollowingCTD || preset === 'ctd';
         const view = resolveView(followsPod ? 'ctd' : preset, _viewCamera, _viewTarget);
         controls.target.lerp(_viewTarget, view.ease);
@@ -974,7 +1035,7 @@ export default function VFXScene({
         }
       }
 
-      // In the electronics view only the electronics are on the table.
+      // On the bench there is no sea: only the buoy, standing on its ring keel.
       const outside = !isPartB;
       ocean.mesh.visible = outside;
       splash.group.visible = outside;
@@ -983,26 +1044,24 @@ export default function VFXScene({
       atmosphere.group.visible = outside && !below;
       underwater.group.visible = outside;
       ctd.sondeGroup.visible = outside;
+      ctd.cableMesh.visible = outside;
+      ctd.trailGroup.visible = outside;
       seal.podGroup.visible = outside;
       shoreGroup.visible = outside;
-      if (buoy.acrylicWindow) buoy.acrylicWindow.visible = outside;
-      buoy.hullGroup.visible = outside;
-      buoy.solarGroup.visible = outside;
-      buoy.mastGroup.visible = outside;
-      // Deck, winch, cells and carrier are shut inside the hull: they are drawn when the hull is
-      // opened up, or when a part is picked and the rest turns to glass.
-      const hullOpen = elements.explodedFactor > 0.01 || !!selectedPartIdRef.current;
-      buoy.winchGroup.visible = outside && hullOpen;
-      buoy.insideGroup.visible = hullOpen;
+      // Deck, winch, batteries and blade are shut inside the hull: they are drawn when the hull is
+      // opened up, on the bench, or when a part is picked and the rest turns to glass.
+      const hullOpen = isPartB || elements.explodedFactor > 0.01 || elements.benchFactor > 0.01 || elements.pickFactor > 0.01 || !!selectedPartIdRef.current;
+      buoy.setInsideVisible(hullOpen);
       // Closed, the hull hides a generous hole in the sea; open, the water has to stop at its wall.
       ocean.material.uniforms.u_hullHole.value = hullOpen ? 0.94 : 0.8;
-      buoy.keelGroup.visible = outside;
-      if (buoy.mooringGroup) buoy.mooringGroup.visible = outside;
-      if (buoy.electronicsBayGroup) {
-        buoy.electronicsBayGroup.visible = isPartB;
-      }
 
       controls.update();
+      if (pick.active && !pick.flying) {
+        // Whatever the visitor has turned or zoomed is kept, again in the frame of the hull.
+        _toHull.copy(buoy.buoyRoot.matrixWorld).invert();
+        pick.cameraLocal.copy(camera.position).applyMatrix4(_toHull);
+        pick.targetLocal.copy(controls.target).applyMatrix4(_toHull);
+      }
 
       // Close work needs a near plane a few millimetres out; a wide shot gets a deeper one,
       // which keeps the far ice steady against the sea.
@@ -1165,6 +1224,8 @@ export default function VFXScene({
     const elements = sceneElementsRef.current;
     if (!elements) return;
     elements.cameraPreset = cameraPreset;
+    // On the bench the hull is shown opened up; away from it, as the Open hull button says.
+    gsap.to(elements, { benchFactor: isBenchView(cameraPreset) ? 1.0 : 0.0, duration: 1.2, ease: 'power3.inOut' });
     const { camera, controls, bharatiStation } = elements;
     if (bharatiStation?.setCameraPreset) {
       bharatiStation.setCameraPreset(cameraPreset);
@@ -1219,10 +1280,6 @@ export default function VFXScene({
           if (deselectPartRef.current) deselectPartRef.current();
         }}
         connectedPartPositions={connectedPartPositions}
-        heaterState={heaterState}
-        onSetHeaterState={onSetHeaterState}
-        onResetTrip={onResetTrip}
-        onInjectFault={onInjectFault}
       />
 
       {/* The current, and one line that says which sea this visit opened on */}

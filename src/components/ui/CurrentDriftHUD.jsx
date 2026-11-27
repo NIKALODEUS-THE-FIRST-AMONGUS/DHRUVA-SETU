@@ -3,7 +3,10 @@ import { Navigation } from 'lucide-react';
 import { currentModel } from '../../constants/currentModel';
 
 /**
- * The current under the buoy, and one line that names the sea this visit opened on.
+ * Where the sea carries the buoy, and one line that names the sea this visit opened on.
+ *
+ * The buoy is not moored: it drifts with the water it floats in, and that drift is what its GNSS
+ * receiver would report from one fix to the next.
  *
  * Every visit draws its own scene: sun, air, sea state, ice and snow. The scene is not chosen with a
  * button; it comes with the visit, as weather does. (`?seed=` in the address repeats one.)
@@ -44,7 +47,7 @@ const CurrentDriftHUD = React.memo(function CurrentDriftHUD({
     >
       <div
         className="current-compass-dial"
-        title={`The current sets toward ${telemetry.headingDeg.toFixed(0)}° (simulated)`}
+        title={`The buoy drifts toward ${telemetry.headingDeg.toFixed(0)}° with the surface current (simulated)`}
       >
         <span className="compass-cardinal compass-n">N</span>
         <span className="compass-cardinal compass-s">S</span>
@@ -63,7 +66,7 @@ const CurrentDriftHUD = React.memo(function CurrentDriftHUD({
       </div>
 
       <div className="current-readout-col">
-        <div className="current-readout-eyebrow">Current · simulated</div>
+        <div className="current-readout-eyebrow">Drift · simulated</div>
         <div className="current-readout-values">
           <span id="current-heading-val" className="current-heading-val">
             {telemetry.headingDeg.toFixed(0)}°

@@ -4,9 +4,11 @@
 //   node scripts/review.mjs <label> [options]
 //
 //   --query "seed=4242&season=summer"   added to the address (a fixed scene instead of a random one)
-//   --views wide,buoy,top,keel,inside,pod,seal,anchor,hull
-//                                       which views to photograph (default: wide,buoy,top,pod,seal)
-//   --depth 12                          metres of line paid out before the pod view
+//   --views wide,buoy,top,inside,keel,pod,seal,hull
+//                                       which views to photograph (default: wide,buoy,top,pod,seal);
+//                                       `inside` is the bench with the electronics, `hull` the opened hull
+//   --parts hull,carrier,winch_drum     parts to pick, one after the other, each with its card
+//   --depth 5                           metres of line paid out before the pod view
 //   --uncapped                          let Chrome draw faster than the screen, to see the headroom
 //   --profile                           after the views, switch parts of the scene off one at a time
 //                                       and measure again (use with --uncapped)
@@ -31,6 +33,7 @@ const software = flag('software');
 const uncapped = flag('uncapped');
 const query = option('query', '');
 const wantedViews = option('views', 'wide,buoy,top,pod,seal').split(',').map((name) => name.trim());
+const wantedParts = option('parts', '').split(',').map((name) => name.trim()).filter(Boolean);
 const depth = Number(option('depth', '0'));
 const [viewWidth, viewHeight] = option('size', '1536x864').split('x').map(Number);
 
@@ -220,8 +223,6 @@ const VIEW_KEYS = {
   keel: ['5', '04c-keel'],
   pod: ['6', '05-pod'],
   seal: ['7', '06-seal'],
-  anchor: ['8', '07-anchor'],
-  station: ['9', '08-station'],
 };
 
 const results = { label, software, uncapped, query, views: {} };
@@ -269,6 +270,18 @@ for (const viewName of wantedViews) {
   if (viewName === 'pod' && depth > 0) {
     await page.evaluate(() => window.__debug.setWinchDepth(0));
   }
+}
+
+if (wantedParts.length) {
+  await page.keyboard.press('2');
+  await wait(2500);
+  for (const partId of wantedParts) {
+    await page.evaluate((id) => window.__debug.selectPart(id), partId);
+    await wait(2600);
+    await page.screenshot({ path: path.join(outDir, `part-${partId}.png`) });
+  }
+  await page.evaluate(() => window.__debug.deselectPart());
+  await wait(1200);
 }
 
 if (flag('profile')) {
