@@ -1,18 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { LazyMotion, MotionConfig, AnimatePresence, m } from 'framer-motion';
 import VFXScene from './components/3d/VFXScene';
 import TopBar from './components/ui/TopBar';
 import UnifiedControlDeck from './components/ui/UnifiedControlDeck';
 import TourPresentationOverlay from './components/ui/TourPresentationOverlay';
 import TeamDetailsModal from './components/ui/TeamDetailsModal';
 import OnboardingTutorial from './components/ui/OnboardingTutorial';
+import SettingsPanel from './components/ui/SettingsPanel';
+import { LayoutContext, useLayoutState } from './components/ui/useLayout';
+import { press, rise } from './components/ui/motion';
 import { CONFIG } from './constants/config';
 import { POLAR_REGIONS, DEFAULT_REGION_ID } from './constants/polarRegions';
 import { SLIDES, SLIDE_SECONDS, TOUR_SECONDS } from './constants/slides';
 import { currentModel } from './constants/currentModel';
 import { seasonFromSeed } from './components/3d/scenePresets';
-import { Sliders, X, Sparkles, RotateCcw, HelpCircle } from 'lucide-react';
+import { X, Sparkles } from 'lucide-react';
 
 const SEASONS = ['summer', 'autumn', 'winter', 'spring'];
+const REGIONS = Object.values(POLAR_REGIONS);
+const QUALITY_ORDER = ['high', 'medium', 'low'];
+// The moving half of Motion comes on the side (components/ui/motionFeatures.js).
+const loadMotion = () => import('./components/ui/motionFeatures').then((module) => module.default);
 
 // Names a link may use for a view (?view=...), and the names older links used.
 const VIEW_NAMES = {
@@ -51,6 +59,9 @@ const savedQuality = () => {
 };
 
 export default function App() {
+  // Which arrangement of the interface suits this screen (components/ui/useLayout.js).
+  const layoutState = useLayoutState();
+
   // What the address asks for: ?area=bharati&season=summer&view=keel (and ?seed=, read by the scene).
   const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const areaParam = urlParams?.get('area')?.toLowerCase() || '';
@@ -150,6 +161,14 @@ export default function App() {
   const [explodedView, setExplodedView] = useState(false);
   const [isFollowingCTD, setIsFollowingCTD] = useState(false);
   const [sealBreachData, setSealBreachData] = useState({ isBreaching: false, sealDepth: 20 });
+  // Whether the card of a part is open (the scene keeps the picked part; it tells us this much).
+  const [partOpen, setPartOpen] = useState(false);
+  // Whether a menu hangs from the top strip (the strip keeps its menus; it tells us this much).
+  const [menuOpen, setMenuOpen] = useState(false);
+  const disengagePod = useCallback(() => setIsFollowingCTD(false), []);
+  // On a phone held upright the card of a part comes up from the bottom edge, over the place of the
+  // bottom strip. The strip and the guide step aside for it and come back when it is closed.
+  const sheetOverDeck = partOpen && layoutState.layout === 'phone';
 
   const handleCameraChange = (preset) => {
     setCameraPreset(preset);
@@ -157,16 +176,34 @@ export default function App() {
     setIsFollowingCTD(preset === 'ctd');
   };
 
+  // The hull opens where it floats; it is best seen from above the lid, and the camera lets go of the pod.
+  const handleHullOpen = (open) => {
+    setExplodedView(open);
+    setCameraPreset(open ? 'opened' : 'buoy');
+    setIsFollowingCTD(false);
+  };
+
   // ── Picture ──
   const [vfxSettings, setVfxSettings] = useState(() => ({ vignette: true, toneMapping: 'aces', quality: savedQuality() }));
-  const setQuality = (tier) => {
+  const setQuality = useCallback((tier) => {
     setVfxSettings((previous) => ({ ...previous, quality: tier }));
     try {
       localStorage.setItem('dhruva_quality_tier', tier);
     } catch {
       // Not kept: the next visit starts on "high" again.
     }
-  };
+  }, []);
+  const stepQuality = useCallback(() => {
+    setVfxSettings((previous) => {
+      const tier = QUALITY_ORDER[(QUALITY_ORDER.indexOf(previous.quality || 'high') + 1) % QUALITY_ORDER.length];
+      try {
+        localStorage.setItem('dhruva_quality_tier', tier);
+      } catch {
+        // Not kept.
+      }
+      return { ...previous, quality: tier };
+    });
+  }, []);
 
   // ── Panels: one at a time ──
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -174,14 +211,15 @@ export default function App() {
   const [showTutorialModal, setShowTutorialModal] = useState(false);
   const [showTutorialInvite, setShowTutorialInvite] = useState(false);
 
-  const handleToggleSidebar = () => {
+  const handleToggleSidebar = useCallback(() => {
     setSidebarOpen((previous) => !previous);
     setShowTeamModal(false);
-  };
-  const handleOpenTeamModal = () => {
+  }, []);
+  const handleOpenTeamModal = useCallback(() => {
     setShowTeamModal(true);
     setSidebarOpen(false);
-  };
+  }, []);
+  const toggleAutoSeason = useCallback(() => setIsAutoSeasonCycle((previous) => !previous), []);
   const handleResetDefaults = () => {
     setRegionWeathers({
       prydz_bay_miz: regionSliders(POLAR_REGIONS.prydz_bay_miz),
@@ -247,15 +285,17 @@ export default function App() {
     setIsFollowingCTD(false);
   }, [isTourRunning]);
 
-  const handleStartTour = () => {
-    seasonBeforeTour.current = activeSeason;
+  const activeSeasonRef = useRef(activeSeason);
+  activeSeasonRef.current = activeSeason;
+  const handleStartTour = useCallback(() => {
+    seasonBeforeTour.current = activeSeasonRef.current;
     setSidebarOpen(false);
     setShowTeamModal(false);
     setShowTutorialModal(false);
     setIsAutoSeasonCycle(false);
     setTourSeconds(0);
     setIsTourRunning(true);
-  };
+  }, []);
   const handleExitTour = () => {
     setIsTourRunning(false);
     setTourSeconds(0);
@@ -307,10 +347,7 @@ export default function App() {
       },
       freezeTime: (freeze = true, at = 10.0) => window.__debugVFX?.freezeTime(freeze, at),
       cast: startCast,
-      openHull: (open = true) => {
-        setExplodedView(open);
-        setCameraPreset(open ? 'opened' : 'buoy');
-      },
+      openHull: (open = true) => handleHullOpen(open),
       getSceneInfo: () => sceneInfoRef.current,
     };
     if (urlParams?.get('freeze') === 'true' || urlParams?.get('freeze') === '1') {
@@ -321,287 +358,162 @@ export default function App() {
     window.__debug.getPod = () => ({ lineOut, castPhase, podState });
   }, [lineOut, castPhase, podState]);
 
+  const dismissInvite = () => {
+    setShowTutorialInvite(false);
+    try {
+      localStorage.setItem('dhruva_setu_onboarded_v2', 'true');
+    } catch {
+      // Not kept: the invitation comes again next time.
+    }
+  };
+  // The invitation waits while anything else is open: it must never lie on top of a panel.
+  const inviteShown = showTutorialInvite && !showTutorialModal && !isTourRunning && !sidebarOpen && !showTeamModal && !partOpen && !menuOpen;
+
   return (
-    <div className="app-container">
-      <VFXScene
-        currentDepth={lineOut}
-        cameraPreset={cameraPreset}
-        explodedView={explodedView}
-        vfxSettings={vfxSettings}
-        activeRegion={activeRegion}
-        seaControls={activeWeather}
-        season={activeSeason}
-        onSealBreachUpdate={setSealBreachData}
-        onSceneChange={setSceneInfo}
-        isFollowingCTD={isFollowingCTD}
-        onDisengageCTD={() => setIsFollowingCTD(false)}
-        isTourRunning={isTourRunning}
-      />
+    <LazyMotion features={loadMotion} strict>
+      <MotionConfig reducedMotion="user">
+        <LayoutContext.Provider value={layoutState}>
+          <div className="app-container" data-layout={layoutState.layout} data-touch={layoutState.touch ? 'true' : 'false'}>
+            <VFXScene
+              currentDepth={lineOut}
+              cameraPreset={cameraPreset}
+              explodedView={explodedView}
+              vfxSettings={vfxSettings}
+              activeRegion={activeRegion}
+              seaControls={activeWeather}
+              season={activeSeason}
+              sceneInfo={sceneInfo}
+              onSealBreachUpdate={setSealBreachData}
+              onSceneChange={setSceneInfo}
+              onPartOpen={setPartOpen}
+              isFollowingCTD={isFollowingCTD}
+              onDisengageCTD={disengagePod}
+              isTourRunning={isTourRunning}
+            />
 
-      <div className="hud-overlay">
-        {!isTourRunning && (
-          <TopBar
-            sceneInfo={sceneInfo}
-            activeRegion={activeRegion}
-            regionsList={Object.values(POLAR_REGIONS)}
-            onSelectRegion={setActiveRegionId}
-            sidebarOpen={sidebarOpen}
-            onToggleSidebar={handleToggleSidebar}
-            onStartTour={handleStartTour}
-            activeSeason={activeSeason}
-            onChangeSeason={setActiveSeason}
-            isAutoSeasonCycle={isAutoSeasonCycle}
-            onToggleAutoSeason={() => setIsAutoSeasonCycle((previous) => !previous)}
-            onOpenTeamDetails={handleOpenTeamModal}
-            qualityTier={vfxSettings.quality || 'high'}
-            onToggleQuality={() => {
-              const tiers = ['high', 'medium', 'low'];
-              setQuality(tiers[(tiers.indexOf(vfxSettings.quality || 'high') + 1) % tiers.length]);
-            }}
-          />
-        )}
+            <div className="hud-overlay">
+              <AnimatePresence>
+                {!isTourRunning && (
+                  <TopBar
+                    key="top"
+                    sceneInfo={sceneInfo}
+                    activeRegion={activeRegion}
+                    regionsList={REGIONS}
+                    onSelectRegion={setActiveRegionId}
+                    sidebarOpen={sidebarOpen}
+                    onToggleSidebar={handleToggleSidebar}
+                    onStartTour={handleStartTour}
+                    activeSeason={activeSeason}
+                    onChangeSeason={setActiveSeason}
+                    isAutoSeasonCycle={isAutoSeasonCycle}
+                    onToggleAutoSeason={toggleAutoSeason}
+                    onOpenTeamDetails={handleOpenTeamModal}
+                    qualityTier={vfxSettings.quality || 'high'}
+                    onToggleQuality={stepQuality}
+                    onMenuOpen={setMenuOpen}
+                  />
+                )}
+              </AnimatePresence>
 
-        {isTourRunning && (
-          <TourPresentationOverlay
-            tourSeconds={tourSeconds}
-            onExitTour={handleExitTour}
-            activeRegion={activeRegion}
-            sceneLine={sceneInfo?.line || ''}
-            onGoToSlide={handleGoToSlide}
-          />
-        )}
+              <AnimatePresence>
+                {isTourRunning && (
+                  <TourPresentationOverlay
+                    key="slides"
+                    tourSeconds={tourSeconds}
+                    onExitTour={handleExitTour}
+                    activeRegion={activeRegion}
+                    sceneLine={sceneInfo?.line || ''}
+                    onGoToSlide={handleGoToSlide}
+                  />
+                )}
+              </AnimatePresence>
 
-        {showTutorialInvite && !showTutorialModal && !isTourRunning && (
-          <div className="tutorial-invite-pill glass-panel">
-            <div className="invite-text-block">
-              <Sparkles size={14} />
-              <span>First time here?</span>
-            </div>
-            <div className="invite-btn-group">
-              <button
-                type="button"
-                className="invite-start-btn"
-                onClick={() => {
-                  setShowTutorialModal(true);
-                  setShowTutorialInvite(false);
+              <AnimatePresence>
+                {inviteShown && (
+                  <m.div key="invite" className="invite" {...rise}>
+                    <Sparkles size={15} aria-hidden="true" />
+                    <span className="invite-words">First time here?</span>
+                    <m.button
+                      {...press}
+                      type="button"
+                      className="invite-start"
+                      onClick={() => {
+                        setShowTutorialModal(true);
+                        setShowTutorialInvite(false);
+                      }}
+                    >
+                      A short guide
+                    </m.button>
+                    <m.button {...press} type="button" className="invite-close" onClick={dismissInvite} title="No, thank you" aria-label="No, thank you">
+                      <X size={15} />
+                    </m.button>
+                  </m.div>
+                )}
+              </AnimatePresence>
+
+              <UnifiedControlDeck
+                lineOut={lineOut}
+                podState={podState}
+                season={activeSeason}
+                sceneInfo={sceneInfo}
+                onCast={startCast}
+                cameraPreset={cameraPreset}
+                onChangeCamera={handleCameraChange}
+                explodedView={explodedView}
+                onToggleExploded={handleHullOpen}
+                sealBreachData={sealBreachData}
+                isFollowingCTD={isFollowingCTD}
+                onDisengageCTD={disengagePod}
+                onEngageCTD={() => {
+                  setCameraPreset('ctd');
+                  setIsFollowingCTD(true);
                 }}
-              >
-                A short guide
-              </button>
-              <button
-                type="button"
-                className="invite-close-btn"
-                onClick={() => {
-                  setShowTutorialInvite(false);
-                  try {
-                    localStorage.setItem('dhruva_setu_onboarded_v2', 'true');
-                  } catch {
-                    // Not kept: the invitation comes again next time.
-                  }
-                }}
-                title="No, thank you"
-                aria-label="No, thank you"
-              >
-                <X size={13} />
-              </button>
-            </div>
-          </div>
-        )}
+                isTourRunning={isTourRunning}
+                away={sheetOverDeck}
+              />
 
-        <UnifiedControlDeck
-          lineOut={lineOut}
-          podState={podState}
-          season={activeSeason}
-          sceneInfo={sceneInfo}
-          onCast={startCast}
-          cameraPreset={cameraPreset}
-          onChangeCamera={handleCameraChange}
-          explodedView={explodedView}
-          onToggleExploded={(open) => {
-            // The hull opens where it floats; it is best seen from above the lid.
-            setExplodedView(open);
-            setCameraPreset(open ? 'opened' : 'buoy');
-            setIsFollowingCTD(false);
-          }}
-          sealBreachData={sealBreachData}
-          isFollowingCTD={isFollowingCTD}
-          onDisengageCTD={() => setIsFollowingCTD(false)}
-          onEngageCTD={() => {
-            setCameraPreset('ctd');
-            setIsFollowingCTD(true);
-          }}
-          isTourRunning={isTourRunning}
-        />
-
-        {sidebarOpen && (
-          <>
-            <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} />
-            <aside className="sidebar-drawer glass-panel" aria-label="Settings">
-              <div className="drawer-header-row">
-                <div className="drawer-title">
-                  <Sliders size={16} />
-                  <span>Settings</span>
-                </div>
-                <button type="button" className="drawer-close-btn" onClick={() => setSidebarOpen(false)} aria-label="Close the settings">
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="sidebar-section">
-                <h4 className="sidebar-section-title">The sea in the picture</h4>
-
-                <div className="sidebar-slider-item">
-                  <div className="sidebar-slider-header">
-                    <span>Height of the waves</span>
-                    <span className="mono-readout">× {activeWeather.waveHeightScale.toFixed(2)}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.4"
-                    max="2.5"
-                    step="0.05"
-                    value={activeWeather.waveHeightScale}
-                    onChange={(event) => updateActiveWeather('waveHeightScale', parseFloat(event.target.value))}
-                    className="sidebar-slider"
-                    aria-label="Height of the waves"
-                  />
-                </div>
-
-                <div className="sidebar-slider-item">
-                  <div className="sidebar-slider-header">
-                    <span>Foam on the crests</span>
-                    <span className="mono-readout">{(activeWeather.foamIntensity * 100).toFixed(0)} %</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.2"
-                    max="2.0"
-                    step="0.05"
-                    value={activeWeather.foamIntensity}
-                    onChange={(event) => updateActiveWeather('foamIntensity', parseFloat(event.target.value))}
-                    className="sidebar-slider"
-                    aria-label="Foam on the crests"
-                  />
-                </div>
-
-                <div className="sidebar-slider-item">
-                  <div className="sidebar-slider-header">
-                    <span>Ice in the picture</span>
-                    <span className="mono-readout">{(activeWeather.iceFloeDensity * 100).toFixed(0)} %</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.0"
-                    max="1.0"
-                    step="0.05"
-                    value={activeWeather.iceFloeDensity}
-                    onChange={(event) => updateActiveWeather('iceFloeDensity', parseFloat(event.target.value))}
-                    className="sidebar-slider"
-                    aria-label="Ice in the picture"
-                  />
-                </div>
-                <p className="sidebar-default-desc">
-                  These three change the picture only. The state of the buoy follows the scene of the visit and its season.
-                </p>
-              </div>
-
-              <div className="sidebar-section">
-                <h4 className="sidebar-section-title">The picture</h4>
-
-                <div className="sidebar-slider-item">
-                  <div className="sidebar-slider-header">
-                    <span>Quality</span>
-                    <span className="mono-readout">{vfxSettings.quality || 'high'}</span>
-                  </div>
-                  <div className="sidebar-choice-row">
-                    {['low', 'medium', 'high'].map((tier) => (
-                      <button
-                        key={tier}
-                        type="button"
-                        className={`sidebar-choice ${(vfxSettings.quality || 'high') === tier ? 'is-current' : ''}`}
-                        aria-pressed={(vfxSettings.quality || 'high') === tier}
-                        onClick={() => setQuality(tier)}
-                      >
-                        {tier}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="sidebar-slider-item">
-                  <div className="sidebar-slider-header">
-                    <span>Tone of the colours</span>
-                    <span className="mono-readout">{vfxSettings.toneMapping === 'agx' ? 'AgX' : 'ACES'}</span>
-                  </div>
-                  <div className="sidebar-choice-row">
-                    {[['aces', 'Filmic (ACES)'], ['agx', 'Soft (AgX)']].map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className={`sidebar-choice ${(vfxSettings.toneMapping || 'aces') === id ? 'is-current' : ''}`}
-                        aria-pressed={(vfxSettings.toneMapping || 'aces') === id}
-                        onClick={() => setVfxSettings((previous) => ({ ...previous, toneMapping: id }))}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <label className="sidebar-toggle-row">
-                  <span>Dark corners and film grain</span>
-                  <input
-                    type="checkbox"
-                    checked={vfxSettings.vignette !== false}
-                    onChange={() => setVfxSettings((previous) => ({ ...previous, vignette: !(previous.vignette !== false) }))}
-                  />
-                </label>
-              </div>
-
-              <div className="sidebar-section">
-                <h4 className="sidebar-section-title">Help</h4>
-                <div className="sidebar-default-box">
-                  <p className="sidebar-default-desc">Six things to try, one at a time. Key H opens it as well.</p>
-                  <button
-                    type="button"
-                    className="sidebar-action-btn"
-                    onClick={() => {
+              <AnimatePresence>
+                {sidebarOpen && (
+                  <SettingsPanel
+                    key="settings"
+                    weather={activeWeather}
+                    onChangeWeather={updateActiveWeather}
+                    picture={vfxSettings}
+                    onChangeQuality={setQuality}
+                    onChangeTone={(id) => setVfxSettings((previous) => ({ ...previous, toneMapping: id }))}
+                    onToggleVignette={() => setVfxSettings((previous) => ({ ...previous, vignette: !(previous.vignette !== false) }))}
+                    onOpenGuide={() => {
                       setSidebarOpen(false);
                       setShowTutorialModal(true);
                     }}
-                  >
-                    <HelpCircle size={14} />
-                    <span>Open the short guide</span>
-                  </button>
-                </div>
-              </div>
+                    onReset={handleResetDefaults}
+                    onClose={() => setSidebarOpen(false)}
+                  />
+                )}
+              </AnimatePresence>
 
-              <div className="sidebar-section">
-                <h4 className="sidebar-section-title">Start again</h4>
-                <div className="sidebar-default-box">
-                  <p className="sidebar-default-desc">Puts the sliders of the sea and the tone of the picture back as they were.</p>
-                  <button type="button" className="reset-defaults-btn" onClick={handleResetDefaults}>
-                    <RotateCcw size={14} />
-                    <span>Restore the settings</span>
-                  </button>
-                </div>
-              </div>
-            </aside>
-          </>
-        )}
-      </div>
+              <AnimatePresence>
+                {showTutorialModal && !isTourRunning && (
+                  <OnboardingTutorial
+                    key="guide"
+                    onClose={() => setShowTutorialModal(false)}
+                    onChangeCamera={handleCameraChange}
+                    onChangeSeason={setActiveSeason}
+                    onCast={startCast}
+                    sceneInfo={sceneInfo}
+                    onStartSlideshow={handleStartTour}
+                    aside={sheetOverDeck}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
 
-      {showTeamModal && <TeamDetailsModal isOpen={showTeamModal} onClose={() => setShowTeamModal(false)} />}
-
-      <OnboardingTutorial
-        isOpen={showTutorialModal && !isTourRunning}
-        onClose={() => setShowTutorialModal(false)}
-        onChangeCamera={handleCameraChange}
-        onChangeSeason={setActiveSeason}
-        onCast={startCast}
-        sceneInfo={sceneInfo}
-        onStartSlideshow={handleStartTour}
-      />
-    </div>
+            <AnimatePresence>
+              {showTeamModal && <TeamDetailsModal key="about" onClose={() => setShowTeamModal(false)} />}
+            </AnimatePresence>
+          </div>
+        </LayoutContext.Provider>
+      </MotionConfig>
+    </LazyMotion>
   );
 }

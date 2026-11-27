@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import gsap from 'gsap';
@@ -21,6 +21,7 @@ import { getPartById } from '../../constants/partsRegistry';
 import PartInspector from '../ui/PartInspector';
 import { currentModel } from '../../constants/currentModel';
 import CurrentDriftHUD from '../ui/CurrentDriftHUD';
+import { useLayout } from '../ui/useLayout';
 
 /**
  * Where the lens stands for each view and what it looks at.
@@ -36,7 +37,8 @@ import CurrentDriftHUD from '../ui/CurrentDriftHUD';
  */
 const SHORE = UNITS_PER_METRE;
 const VIEWS = {
-  wide: { frame: 'world', fov: 46, camera: [4.0, 4.2, 17.5], target: [0, 0.7, 0], ease: 0.05 },
+  // `fit` says how far a view gives way to a narrow frame (see fitToFrame): a vista hardly at all.
+  wide: { frame: 'world', fov: 46, camera: [4.0, 4.2, 17.5], target: [0, 0.7, 0], ease: 0.05, fit: 0.3 },
   buoy: { frame: 'buoy', fov: 38, camera: [3.4, 2.6, 6.2], target: [0, 0.2, 0], ease: 0.1 },
   lid: { frame: 'hull', fov: 38, camera: [1.7, 2.7, 3.4], target: [0, 0.85, 0], ease: 0.12 },
   // The hull opened up where it floats: lid, hood of the winch, and the deck with winch and blade.
@@ -47,8 +49,8 @@ const VIEWS = {
   ctd: { frame: 'pod', fov: 40, camera: [2.3, -0.5, 3.8], target: [0, 0.05, 0], ease: 0.14 },
   // Low beside the animal, so that the lens goes under the surface when the seal does.
   seal: { frame: 'seal', fov: 40, camera: [15, 2.4, 20], target: [0, 0.4, 1.5], ease: 0.08 },
-  station: { frame: 'world', fov: 50, camera: [-46 * SHORE, 19 * SHORE, -58 * SHORE], target: [-76 * SHORE, 12 * SHORE, -88 * SHORE], ease: 0.08 },
-  ship: { frame: 'world', fov: 48, camera: [52 * SHORE, 10 * SHORE, -48 * SHORE], target: [72 * SHORE, 4 * SHORE, -68 * SHORE], ease: 0.08 },
+  station: { frame: 'world', fov: 50, camera: [-46 * SHORE, 19 * SHORE, -58 * SHORE], target: [-76 * SHORE, 12 * SHORE, -88 * SHORE], ease: 0.08, fit: 0.3 },
+  ship: { frame: 'world', fov: 48, camera: [52 * SHORE, 10 * SHORE, -48 * SHORE], target: [72 * SHORE, 4 * SHORE, -68 * SHORE], ease: 0.08, fit: 0.3 },
 };
 // Names that links and older code still use.
 VIEWS.electronics_a = VIEWS.lid;
@@ -57,6 +59,33 @@ VIEWS.electronics_c = VIEWS.keel;
 VIEWS.exploded = VIEWS.electronics;
 
 const isBenchView = (name) => name === 'electronics' || name === 'electronics_b' || name === 'exploded';
+
+// The views and the poses of the parts are composed for a frame about one and a half times as wide
+// as it is high, of which the subject may fill four fifths from top to bottom. In a narrower one, a
+// phone held upright or a tablet with a card open beside the picture, the subject would be cut off
+// at the sides; in a low one, a phone on its side, the two strips would cover its top and its foot.
+// So the lens is widened, to 58° at most, and for the rest the camera steps back along its own line
+// of sight.
+const COMPOSED_ASPECT = 1.45;
+const COMPOSED_SHARE = 0.8;
+const WIDEST_LENS = 58;
+const _fit = { fov: 40, step: 1 };
+/**
+ * @param fov       the lens the view was composed with, degrees
+ * @param width     width of the frame that is free for the subject, pixels
+ * @param height    height of the whole frame, pixels (the lens is measured over all of it)
+ * @param freeHeight height that the strips, and a sheet if one is up, leave for the subject
+ * @param strength  0 leaves the view alone, 1 keeps the whole composed width in sight
+ */
+function fitToFrame(fov, width, height, freeHeight, strength = 0.85) {
+  const shrink = Math.max(1, Math.pow((COMPOSED_ASPECT * height) / Math.max(width, 1), strength), (COMPOSED_SHARE * height) / Math.max(freeHeight, 1));
+  const half = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+  const widest = Math.tan(THREE.MathUtils.degToRad(Math.max(fov, WIDEST_LENS)) / 2);
+  const lens = Math.min(half * shrink, widest);
+  _fit.fov = THREE.MathUtils.radToDeg(2 * Math.atan(lens));
+  _fit.step = (half * shrink) / lens;
+  return _fit;
+}
 
 const STUDIO_COLOR = new THREE.Color(0x0a0f15);
 
@@ -81,11 +110,18 @@ export default function VFXScene({
   seaControls,
   onSealBreachUpdate,
   onSceneChange,
+  onPartOpen,
+  sceneInfo = null,
   isFollowingCTD,
   onDisengageCTD,
   season = 'summer',
   isTourRunning = false
 }) {
+  const { layout, touch } = useLayout();
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const touchRef = useRef(touch);
+  touchRef.current = touch;
   const containerRef = useRef(null);
   const cutRef = useRef(null);
   const sceneElementsRef = useRef(null);
@@ -95,6 +131,9 @@ export default function VFXScene({
   const [hoveredPart, setHoveredPart] = useState(null);
   const [connectedPartPositions, setConnectedPartPositions] = useState([]);
   const [sceneLine, setSceneLine] = useState('');
+  // Changes when the frame becomes a different kind of frame (a phone turned on its side, a window
+  // made narrow): the view is then composed again for it.
+  const [frameShape, setFrameShape] = useState(() => `${layout}:${Math.round((window.innerWidth / window.innerHeight) * 5)}`);
   const selectedPartIdRef = useRef(null);
   const hoveredMeshesRef = useRef([]);
   const savedCameraStateRef = useRef(null);
@@ -287,8 +326,46 @@ export default function VFXScene({
       benchFactor: 0.0,
       pickFactor: 0.0,
       targetDepth: currentDepth || 0.0,
-      clock: new THREE.Clock()
+      clock: new THREE.Clock(),
+      // What the card of a part covers of the frame, in pixels (told by PartInspector), and how far
+      // the picture is shifted so that the part stays in the middle of what is left.
+      frame: { coverRight: 0, coverBottom: 0, shiftX: 0, shiftY: 0 }
     };
+
+    // The heights of the two strips, as the stylesheet has them for the arrangement on the screen.
+    // They are asked for once for each arrangement: the frame loop comes here sixty times a second.
+    const strips = { of: '', top: 52, bottom: 56 };
+    function stripHeights() {
+      const arrangement = `${layoutRef.current}:${touchRef.current}`;
+      if (strips.of !== arrangement) {
+        const style = getComputedStyle(container);
+        strips.of = arrangement;
+        strips.top = parseFloat(style.getPropertyValue('--strip-height')) || 52;
+        strips.bottom = parseFloat(style.getPropertyValue('--deck-height')) || 56;
+      }
+      return strips;
+    }
+
+    /**
+     * The lens and the step back that a view composed with `fov` needs in the frame as it is now.
+     * With a card open beside or below the picture, off the desk, the frame is what the card leaves:
+     * its size is known from the arrangement before the card has been drawn (the same figures as in
+     * the stylesheet: a sheet of 56 % of the height on a phone, a card of 380 px at the side).
+     * The strips take their share of the height; a sheet comes up over the bottom one, not above it.
+     */
+    function fitFor(fov, strength, withCard = false) {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      const arrangement = layoutRef.current;
+      let coverRight = 0;
+      let coverBottom = 0;
+      if (withCard && arrangement === 'phone') coverBottom = h * 0.56;
+      else if (withCard && arrangement === 'short') coverRight = Math.min(360, w * 0.46) + 10;
+      else if (withCard && arrangement === 'tablet') coverRight = Math.min(380, w - 32) + 16;
+      const taken = stripHeights();
+      return fitToFrame(fov, w - coverRight, h, h - taken.top - Math.max(taken.bottom, coverBottom), strength);
+    }
+    sceneElementsRef.current.fitFor = fitFor;
 
     applyScene(composeScene(sceneSeed, seasonRef.current));
 
@@ -423,7 +500,7 @@ export default function VFXScene({
     // ── Picking a part, and the flight of the lens to it ──
     // While a part of the hull is picked the lens is carried in the frame of the hull: these are its
     // place and its subject in that frame.
-    const pick = { active: false, flying: false, cameraLocal: new THREE.Vector3(), targetLocal: new THREE.Vector3() };
+    const pick = { active: false, flying: false, step: 1, cameraLocal: new THREE.Vector3(), targetLocal: new THREE.Vector3() };
     const selectPart = (partId) => {
       if (!partId) {
         deselectPart();
@@ -455,9 +532,12 @@ export default function VFXScene({
       gsap.killTweensOf(camera);
       gsap.killTweensOf(pick.cameraLocal);
       gsap.killTweensOf(pick.targetLocal);
+      // The frame the card leaves decides the lens and how far back the camera stands.
+      const fit = pose ? fitFor(pose.fov, 0.85, true) : null;
+      pick.step = fit ? fit.step : 1;
       if (pose) {
         gsap.to(camera, {
-          fov: pose.fov,
+          fov: fit.fov,
           duration: 0.9,
           ease: "power2.inOut",
           onUpdate: () => camera.updateProjectionMatrix()
@@ -477,9 +557,9 @@ export default function VFXScene({
         pick.active = true;
         pick.flying = true;
         gsap.to(pick.cameraLocal, {
-          x: pose.pos[0],
-          y: pose.pos[1],
-          z: pose.pos[2],
+          x: pose.target[0] + (pose.pos[0] - pose.target[0]) * pick.step,
+          y: pose.target[1] + (pose.pos[1] - pose.target[1]) * pick.step,
+          z: pose.target[2] + (pose.pos[2] - pose.target[2]) * pick.step,
           duration: 0.9,
           ease: "power2.inOut",
           onComplete: () => {
@@ -551,13 +631,33 @@ export default function VFXScene({
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
+    // Fingers on the glass: a second one makes the gesture a pinch, and a pinch is never a tap.
+    let pointersDown = 0;
+    let wasGesture = false;
+    // Where the mouse rests, looked at once a frame however often it reports.
+    let hoverAt = null;
+    let hoverQueued = false;
 
     const onPointerDown = (e) => {
+      pointersDown += 1;
+      if (pointersDown > 1) wasGesture = true;
       if (isTransitioningRef.current || e.target !== renderer.domElement) return;
       pointerDownPos = { x: e.clientX, y: e.clientY };
     };
 
     const onPointerMove = (e) => {
+      // A finger does not hover, and a mouse that is turning the view is not pointing at anything.
+      if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+      hoverAt = { clientX: e.clientX, clientY: e.clientY };
+      if (hoverQueued) return;
+      hoverQueued = true;
+      requestAnimationFrame(() => {
+        hoverQueued = false;
+        if (hoverAt) lookUnderPointer(hoverAt);
+      });
+    };
+
+    const lookUnderPointer = (e) => {
       if (!renderer || !camera || isTransitioningRef.current) return;
       // The frame, not the canvas: on a slow machine the canvas is enlarged past the frame
       // (PostProcessingVFX.js).
@@ -616,10 +716,19 @@ export default function VFXScene({
       }
     };
 
+    const onPointerEnd = () => {
+      pointersDown = Math.max(0, pointersDown - 1);
+    };
+
     const onPointerUp = (e) => {
+      const gesture = wasGesture;
+      pointersDown = Math.max(0, pointersDown - 1);
+      if (pointersDown === 0) wasGesture = false;
+      if (gesture) return;
       if (isTransitioningRef.current || e.target !== renderer.domElement) return;
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (dist > 8) return; // User was dragging/orbiting the scene
+      // The view was being turned. A finger wanders a little more than a mouse while it taps.
+      if (dist > (e.pointerType === 'mouse' ? 8 : 12)) return;
 
       // The frame, not the canvas: on a slow machine the canvas is enlarged past the frame
       // (PostProcessingVFX.js).
@@ -659,6 +768,7 @@ export default function VFXScene({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onPointerEnd);
     window.addEventListener('keydown', onKeyDown);
 
     // 8. The loop, and the hooks the test scripts use
@@ -806,6 +916,9 @@ export default function VFXScene({
         outCamera.add(seal.sealRoot.position);
         outTarget.add(seal.sealRoot.position);
       }
+      // In a narrow frame the camera stands further back on the same line; `_fit.fov` is its lens.
+      const fit = fitFor(view.fov, view.fit ?? 0.85);
+      if (fit.step > 1.001) outCamera.sub(outTarget).multiplyScalar(fit.step).add(outTarget);
       return view;
     }
     sceneElementsRef.current.resolveView = resolveView;
@@ -1020,6 +1133,7 @@ export default function VFXScene({
         else ctd.sondeGroup.getWorldPosition(_anchor);
         _viewCamera.set(selectedPose.pos[0], selectedPose.pos[1], selectedPose.pos[2]).add(_anchor);
         _viewTarget.set(selectedPose.target[0], selectedPose.target[1], selectedPose.target[2]).add(_anchor);
+        if (pick.step > 1.001) _viewCamera.sub(_viewTarget).multiplyScalar(pick.step).add(_viewTarget);
         camera.position.lerp(_viewCamera, 0.08);
         controls.target.lerp(_viewTarget, 0.12);
       } else if (pick.active) {
@@ -1077,6 +1191,14 @@ export default function VFXScene({
         camera.updateProjectionMatrix();
       }
 
+      // The picture is shifted so that a picked part stays in the middle of what its card leaves.
+      const frame = elements.frame;
+      if (Math.abs(frame.shiftX) > 0.5 || Math.abs(frame.shiftY) > 0.5) {
+        camera.setViewOffset(container.clientWidth, container.clientHeight, frame.shiftX, frame.shiftY, container.clientWidth, container.clientHeight);
+      } else if (camera.view && camera.view.enabled) {
+        camera.clearViewOffset();
+      }
+
       postProcessing.update(time, camera.position.y, preset);
       postProcessing.composer.render();
 
@@ -1096,6 +1218,7 @@ export default function VFXScene({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       postProcessing.setSize(w, h);
+      setFrameShape(`${layoutRef.current}:${Math.round((w / h) * 5)}`);
     };
     window.addEventListener('resize', handleResize);
 
@@ -1120,6 +1243,7 @@ export default function VFXScene({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerEnd);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       postProcessing.dispose();
       sky.dispose();
@@ -1237,10 +1361,12 @@ export default function VFXScene({
     }
 
     isTransitioningRef.current = true;
-    const view = elements.resolveView(cameraPreset, _viewCamera, _viewTarget);
+    elements.resolveView(cameraPreset, _viewCamera, _viewTarget);
+    // The lens that goes with the view in this frame (resolveView has just worked it out).
+    const lens = _fit.fov;
 
     gsap.to(camera, {
-      fov: view.fov,
+      fov: lens,
       duration: 1.5,
       ease: 'power3.inOut',
       onUpdate: () => camera.updateProjectionMatrix()
@@ -1262,7 +1388,7 @@ export default function VFXScene({
       duration: 1.5,
       ease: 'power3.inOut'
     });
-  }, [cameraPreset]);
+  }, [cameraPreset, frameShape]);
 
   // Camera on the pod
   useEffect(() => {
@@ -1270,6 +1396,31 @@ export default function VFXScene({
       sceneElementsRef.current.isFollowingCTD = isFollowingCTD;
     }
   }, [isFollowingCTD]);
+
+  // The application keeps other things out of the way while the card of a part is open.
+  useEffect(() => {
+    if (onPartOpen) onPartOpen(!!selectedPartId);
+  }, [selectedPartId]);
+
+  // The card of a part says what it covers; off the desk the picture moves aside for it, so that the
+  // part stands in the middle of what is left: to the left of a card at the side, above a sheet.
+  const handleCover = useCallback((cover) => {
+    const elements = sceneElementsRef.current;
+    if (!elements) return;
+    const frame = elements.frame;
+    frame.coverRight = cover ? cover.right : 0;
+    frame.coverBottom = cover ? cover.bottom : 0;
+    const moves = cover && layoutRef.current !== 'desk';
+    // Above a sheet the top strip takes its share too: the middle lies between the two.
+    const strip = moves && cover.bottom > 0 ? document.querySelector('.tb')?.offsetHeight || 0 : 0;
+    gsap.to(frame, {
+      shiftX: moves ? cover.right / 2 : 0,
+      shiftY: moves ? Math.max(0, (cover.bottom - strip) / 2) : 0,
+      duration: 0.55,
+      ease: 'power2.out',
+      overwrite: true,
+    });
+  }, []);
 
   return (
     <div ref={containerRef} className="scene-stage">
@@ -1285,6 +1436,7 @@ export default function VFXScene({
           if (deselectPartRef.current) deselectPartRef.current();
         }}
         connectedPartPositions={connectedPartPositions}
+        onCover={handleCover}
       />
 
       {/* The current, and one line that says which sea this visit opened on */}
@@ -1292,6 +1444,7 @@ export default function VFXScene({
         selectedPartId={selectedPartId}
         isTourRunning={isTourRunning}
         sceneLine={sceneLine}
+        sceneInfo={sceneInfo}
         telemetrySubscriberRef={telemetrySubscriberRef}
       />
     </div>

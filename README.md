@@ -43,6 +43,10 @@ npm run preview
   ice rule of the design: in very close ice the state is `ICE` and the pod stays in its tube, and
   there is no cast while it is colder than −2 °C inside the hull.
 - **Slide show**: seven slides, two minutes and twenty seconds. **H** opens a short guide.
+- **On a phone or a tablet**: one finger turns the view, two come closer, a tap picks a part. Every
+  button is large enough for a finger. On a phone held upright the seven views are behind one button
+  of the bottom strip, and the card of a part, the settings and "About" come up from the bottom edge
+  and can be pulled down again.
 
 In the address: `?seed=100010` repeats a scene, `?season=summer|autumn|winter|spring`,
 `?area=bharati`, `?view=wide|buoy|lid|electronics|keel|pod|seal`, `?inspect=carrier` opens on a part.
@@ -65,6 +69,16 @@ a radius of 1.25 units and one metre is 7.8125 units. Depth is not compressed.
 | Sea ice, icebergs | `SeaIceFloesVFX.js`, `GlacierIceVFX.js` | Floes as instances floated by the graphics chip on the same waves; icebergs welded into one mesh. |
 | Seals | `src/components/3d/BiologgerSealVFX.js` | Weddell seals at their true size (2.8 m), each one skin over a bending spine. |
 | Finish | `src/components/3d/PostProcessingVFX.js` | One pass straight to the screen. If the machine cannot hold the pace, fewer pixels are drawn, not fewer frames: into a corner of the same drawing buffer, which the page enlarges, so that a change costs no pause. |
+
+### The interface
+
+| What | File | How |
+| :--- | :--- | :--- |
+| Arrangement | `src/components/ui/useLayout.js` | One of four, from the size of the window and the kind of pointer: `desk` (a wide window and a mouse), `tablet`, `phone` (held upright) and `short` (a phone on its side). The root element carries it as `data-layout`, with `data-touch`; the stylesheet and the components read the same answer, so a rule and a component cannot disagree. |
+| Strips | `TopBar.jsx`, `UnifiedControlDeck.jsx` | One strip at the top, one at the bottom. As the screen narrows they give way a step at a time, the least telling thing first; the stylesheet names, beside each step, the width the strip then needs. |
+| Panels | `PartInspector.jsx`, `SettingsPanel.jsx`, `TeamDetailsModal.jsx`, `OnboardingTutorial.jsx`, `TourPresentationOverlay.jsx` | At the side of the picture where there is room. On a phone held upright they are sheets from the bottom edge. |
+| Movement | `src/components/ui/motion.jsx` | Everything that appears, leaves or answers a press moves with one of a few springs, by Motion. Its heavy half (`motionFeatures.js`) is fetched on the side while the scene is built. A visitor who has asked the system for less movement gets less. |
+| The lens in a narrow frame | `VFXScene.jsx` (`fitToFrame`) | The views are composed for a frame wider than it is high, of which the subject may fill four fifths from top to bottom. In a narrower one, and in a low one where the two strips take more than their fifth, the lens is widened, to 58° at most, and for the rest the camera steps back along its line of sight. While the card of a part is open, off the desk, the picture moves aside so that the part stands in the middle of what the card leaves. |
 
 ### Where the words come from
 
@@ -90,6 +104,7 @@ board; they are replaced by hand.
 ```bash
 npm run build
 node scripts/smoke.mjs
+node scripts/devices.mjs
 node scripts/review.mjs after --query "seed=100010&season=summer" --views wide,buoy,top,inside,keel,pod,seal,hull
 node scripts/compare.mjs --ratio 1.25
 node scripts/adapt-model.mjs
@@ -98,6 +113,11 @@ node scripts/adapt-model.mjs
 `scripts/smoke.mjs` walks through the simulator as a visitor would, then measures the two strips at
 every width from a small phone to a wide desk. It fails if the page reports an error, if a step does
 not do what it should, or if anything in the strips overlaps or runs off the edge.
+`scripts/devices.mjs` opens the simulator as thirteen phones and tablets would, with touch, and takes
+it through fifteen states on each: menus, a picked part, settings, guide, a cast, the open hull, the
+slide show. It fails if a control is smaller than a finger needs or lies under something, if anything
+hangs out of its strip or off the screen, if two panels lie on each other, or if words run into each
+other. Then it walks each arrangement through every width it can have.
 `scripts/review.mjs` photographs views and parts and reports frames per second, the time the processor
 spends on a frame and the time the graphics chip spends on it. Pictures go to `scripts/shots/`
 (not in Git).
@@ -109,8 +129,8 @@ seven machines, without a browser, and fails if one of them ends at the wrong sh
 
 ## Built with
 
-React 18 and Vite 5; Three.js r165, used directly; GSAP for the moves of the camera; Lucide icons;
-one stylesheet. Type: Archivo and JetBrains Mono.
+React 18 and Vite 5; Three.js r165, used directly; GSAP for the moves of the camera; Motion for the
+moves of the interface; Lucide icons; one stylesheet. Type: Archivo and JetBrains Mono.
 
 ## Licence
 

@@ -141,13 +141,17 @@ await step(desk, 'hull-open', async () => {
 }, 4000);
 await step(desk, 'hull-closed', () => desk.getByRole('button', { name: /hull open/i }).click(), 3000);
 await step(desk, 'settings', () => desk.getByRole('button', { name: 'Settings', exact: true }).click(), 1500);
-await step(desk, 'settings-closed', () => desk.locator('.drawer-close-btn').click(), 800);
-await step(desk, 'about', () => desk.getByRole('button', { name: 'About' }).click(), 1500);
+await step(desk, 'settings-closed', async () => {
+  await desk.locator('.set-close').click();
+  await wait(700);
+  expect((await desk.locator('.set').count()) === 0, 'the settings did not close');
+}, 300);
+await step(desk, 'about', () => desk.getByRole('button', { name: 'About', exact: true }).click(), 1500);
 await step(desk, 'about-closed', () => desk.keyboard.press('Escape'), 800);
 await step(desk, 'guide', () => desk.keyboard.press('h'), 1200);
 await step(desk, 'guide-closed', () => desk.locator('.guide-close').click(), 600);
 await step(desk, 'slides', () => desk.click('#topbar-tour-btn'), 6000);
-await step(desk, 'slide-ice', () => desk.locator('.timeline-step-pip').nth(4).click(), 6000);
+await step(desk, 'slide-ice', () => desk.locator('.ss-pip').nth(4).click(), 6000);
 await step(desk, 'slides-ended', async () => {
   await desk.keyboard.press('Escape');
   await wait(2500);
