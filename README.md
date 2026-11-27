@@ -69,6 +69,7 @@ a radius of 1.25 units and one metre is 7.8125 units. Depth is not compressed.
 | Sea ice, icebergs | `SeaIceFloesVFX.js`, `GlacierIceVFX.js` | Floes as instances floated by the graphics chip on the same waves; icebergs welded into one mesh. |
 | Seals | `src/components/3d/BiologgerSealVFX.js` | Weddell seals at their true size (2.8 m), each one skin over a bending spine. |
 | Finish | `src/components/3d/PostProcessingVFX.js` | One pass straight to the screen. If the machine cannot hold the pace, fewer pixels are drawn, not fewer frames: into a corner of the same drawing buffer, which the page enlarges, so that a change costs no pause. |
+| A first pick without a pause | `src/components/3d/VFXScene.jsx` (`warmUp`) | A picked part turns the others to glass and opens the hull, which needs shaders the first frames never used. They are asked for as soon as the first frames are out and built beside the picture. In Chrome on the development machine the pause at the first pick went from about 0.8 s to between 0.1 and 0.2 s. |
 
 ### The interface
 
@@ -108,6 +109,7 @@ node scripts/devices.mjs
 node scripts/review.mjs after --query "seed=100010&season=summer" --views wide,buoy,top,inside,keel,pod,seal,hull
 node scripts/compare.mjs --ratio 1.25
 node scripts/adapt-model.mjs
+node scripts/first-use.mjs --compare --repeat 3 --actions pick,open
 ```
 
 `scripts/smoke.mjs` walks through the simulator as a visitor would, then measures the two strips at
@@ -126,6 +128,8 @@ within the same minute. A frame rate measured alone says little on a small machi
 uses the graphics chip at that moment moves it by a factor of two.
 `scripts/adapt-model.mjs` runs the rule that decides how many pixels are drawn against models of
 seven machines, without a browser, and fails if one of them ends at the wrong share.
+`scripts/first-use.mjs` measures the pause the first time a part is picked or the hull is opened, in
+a freshly started browser each time, with the warm-up of the scene and without it in turns.
 
 ## Built with
 

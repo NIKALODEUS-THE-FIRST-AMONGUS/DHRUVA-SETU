@@ -122,6 +122,7 @@ export default function VFXScene({
   layoutRef.current = layout;
   const touchRef = useRef(touch);
   touchRef.current = touch;
+  const toneRef = useRef(vfxSettings?.toneMapping);
   const containerRef = useRef(null);
   const cutRef = useRef(null);
   const sceneElementsRef = useRef(null);
@@ -373,6 +374,8 @@ export default function VFXScene({
     // the light of the sky has to be made again; everything else three.js restores by itself.
     const onContextRestored = () => {
       if (sceneElementsRef.current.sceneOfDay) applyScene(sceneElementsRef.current.sceneOfDay);
+      // Its shaders went with it: the ones a picked part needs are asked for again (see warmUp).
+      warmAgain();
     };
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
@@ -496,6 +499,37 @@ export default function VFXScene({
         }
       });
     }
+
+    // ── Shaders that the first frames do not use ──
+    // A picked part turns every other part to glass and opens the hull. Glass needs another shader
+    // than the solid part had, and what is shut inside the hull has never been drawn. Built at the
+    // moment of the first pick, those shaders cost a pause of most of a second (0.75 s measured in
+    // Chrome on the development machine, 27 Nov 2026), in which the card of the part does not come
+    // up. So they are asked for as soon as the first frames are out: the browser builds them beside
+    // the picture, and they are ready before a visitor has found a part to pick.
+    const NO_PART = Symbol('no part');
+    let warmedUp = false;
+    function warmUp() {
+      warmedUp = true;
+      // A link that opens on a part has already asked for all of it. (`noWarmUp` is for the script
+      // that measures what this saves.)
+      if (selectedPartIdRef.current || window.__debug.noWarmUp) return;
+      const started = performance.now();
+      const before = renderer.info.programs.length;
+      // As a picked part leaves the others: all of them see-through. `compile` goes through every
+      // material of the scene, shown or not, and so reaches the inside of the hull as well.
+      applyDimming(NO_PART);
+      renderer.compile(scene, camera);
+      restoreDimming();
+      window.__debug.warmUp = { ms: Math.round(performance.now() - started), shaders: renderer.info.programs.length - before };
+    }
+    // Whatever makes every shader new (another tone of the colours, a graphics chip that was reset)
+    // makes these new as well: they are asked for again a few frames later.
+    const warmAgain = () => {
+      warmedUp = false;
+      framesAfterProbe = 0;
+    };
+    sceneElementsRef.current.warmAgain = warmAgain;
 
     // ── Picking a part, and the flight of the lens to it ──
     // While a part of the hull is picked the lens is carried in the frame of the hull: these are its
@@ -779,6 +813,7 @@ export default function VFXScene({
     let frameCount = 0;
     let frameTimeSum = 0;
     let probeComplete = false;
+    let framesAfterProbe = 0;
     let tick = 0;
     let wasBelow = null;
     let wasStudio = null;
@@ -1044,6 +1079,8 @@ export default function VFXScene({
           window.__debug.avgFrameTimeMs = avgMs.toFixed(1);
         }
       }
+      // A few frames after the machine has been timed: the shaders a picked part will ask for (see warmUp).
+      if (!warmedUp && probeComplete && ++framesAfterProbe > 10) warmUp();
       // Later: if the machine cannot hold the pace, draw fewer pixels rather than fewer frames.
       if (rawTime > 4 && !isTimeFrozen) {
         postProcessing.adapt(frameSeconds * 1000);
@@ -1286,6 +1323,9 @@ export default function VFXScene({
     }
     if (vfxSettings.toneMapping) {
       pp.setToneMapping(vfxSettings.toneMapping);
+      // Another tone means other shaders for everything, also for what a picked part will need.
+      if (toneRef.current !== vfxSettings.toneMapping && elements.warmAgain) elements.warmAgain();
+      toneRef.current = vfxSettings.toneMapping;
     }
     if (vfxSettings.vignette !== undefined) {
       pp.setVignetteGrainEnabled(vfxSettings.vignette);
