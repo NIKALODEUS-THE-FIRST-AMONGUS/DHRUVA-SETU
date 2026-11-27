@@ -12,10 +12,11 @@ import backPicture from './cad/carrier_bottom.png';
  * faces are KiCad's own pictures of it, and every part on its front stands where the file puts it
  * (cad/carrierRevC.js). Heights are the nominal heights of the packages.
  *
- * The boards that plug into the sockets are not in the board file. They are drawn at their usual
- * sizes: the ESP32-S3 development board and the NUCLEO-L432KC lie flat on their two rows; the five
- * small modules stand on edge, because laid flat they would not fit between the sockets (project
- * file, §6.6).
+ * The boards that plug into the sockets are not in the board file. The ESP32-S3 development board
+ * and the NUCLEO-L432KC lie flat on their two rows, with the outlines their makers publish
+ * (Espressif's drawing of the DevKitC-1; figure 5 of ST's manual UM1956). The five small modules are
+ * drawn at their usual sizes and stand on edge, because laid flat they would not fit between the
+ * sockets (project file, §6.6).
  *
  * In the hull the board stands upright on the +x side, its back 63 mm from the axis, antenna edge up
  * and connector edge down, the parts facing the hull wall. A point of the board, x to the right and y
@@ -113,7 +114,9 @@ export function buildCarrierBlade() {
     const pins = part.pins || part.body;
     switch (part.kind) {
       case 'socket':
-        // J13B is the second row for a board with its rows 22.86 mm apart: it stays empty here.
+        // The carrier has a row for either width of ESP32-S3 board and only the matching one gets a
+        // socket (project file, §6.19). J13, for rows 25.40 mm apart, stays bare here.
+        if (part.ref === 'J13') break;
         box(left, right, top, bottom, 0, SOCKET, carrier.body, 'carrier');
         break;
       case 'pin_header':
@@ -169,35 +172,46 @@ export function buildCarrierBlade() {
 
   const pinsOf = (ref) => CARRIER.parts.find((part) => part.ref === ref).pins;
 
-  // ── ESP32-S3 development board (44 pins, two USB-C sockets) on J12 and J13, antenna upward.
+  // ── ESP32-S3 development board of the DevKitC-1 type (44 pins, two USB-C sockets), antenna upward.
+  // Outline from Espressif's own drawing of the DevKitC-1 (V1.0, 12 Mar 2021): 62.74 × 25.40 mm, the
+  // rows 22.86 mm apart, the first pins 1.40 mm from the upper end of the board and the last 8.00 mm
+  // from the lower, the module's antenna 6.3 mm past the upper end. It therefore sits on J12 and
+  // J13B, and its antenna ends 0.3 mm inside the top edge of the carrier. The board the team will buy
+  // is not measured yet (project file, §5.6).
   {
     const id = 'esp32_s3';
     const pcb = matt(0x15171a, 0.5);
     const can = matt(0xc9ced2, 0.28, 0.9);
     const dark = matt(0x24272b, 0.5);
+    const cream = matt(0xe7e0cc, 0.6);
     const rowA = pinsOf('J12');
-    const rowB = pinsOf('J13');
-    const left = rowA[0] - 1.6;
-    const right = rowB[0] + 1.6;
+    const rowB = pinsOf('J13B');
+    const left = rowA[0] - 1.27;
+    const right = rowB[0] + 1.27;
     const middle = (left + right) / 2;
-    const top = 0.7;
-    const bottom = rowA[3] + 2.3;
+    const top = rowA[2] - 1.4;
+    const bottom = rowA[3] + 8.0;
     box(rowA[0] - 1.25, rowA[0] + 1.25, rowA[2] - 1.27, rowA[3] + 1.27, SOCKET, SEATED, dark, id);
     box(rowB[0] - 1.25, rowB[0] + 1.25, rowB[2] - 1.27, rowB[3] + 1.27, SOCKET, SEATED, dark, id);
     box(left, right, top, bottom, SEATED, SEATED + 1.6, pcb, id);
-    // The radio module: its own small board with the antenna at the top, and the shield can below it.
-    box(middle - 9, middle + 9, top, top + 25.5, SEATED + 1.6, SEATED + 2.4, dark, id);
-    box(middle - 7.9, middle + 7.9, top + 6.6, top + 24.4, SEATED + 2.4, SEATED + 4.7, can, id);
-    // Two USB-C sockets at the lower end, the two buttons, the regulator.
-    box(middle - 11.2, middle - 2.2, bottom - 7.4, bottom + 0.4, SEATED + 1.6, SEATED + 4.8, can, id);
-    box(middle + 2.2, middle + 11.2, bottom - 7.4, bottom + 0.4, SEATED + 1.6, SEATED + 4.8, can, id);
-    box(middle - 10.5, middle - 6.5, top + 29, top + 32.5, SEATED + 1.6, SEATED + 3.2, can, id);
-    box(middle + 6.5, middle + 10.5, top + 29, top + 32.5, SEATED + 1.6, SEATED + 3.2, can, id);
-    box(middle - 3.2, middle + 3.2, top + 38, top + 41.6, SEATED + 1.6, SEATED + 3.3, dark, id);
+    // The radio module, 18 × 25.5 mm: its own small board with the antenna at the top, hanging over
+    // the end of the board, and the shield can below it.
+    box(middle - 9, middle + 9, top - 6.26, top + 19.24, SEATED + 1.6, SEATED + 2.4, dark, id);
+    box(middle - 7.9, middle + 7.9, top + 0.34, top + 18.14, SEATED + 2.4, SEATED + 4.7, can, id);
+    // Regulator, coloured light, USB bridge, the two buttons, and the two USB-C sockets at the lower end.
+    box(left + 9.1, left + 17.4, top + 22.7, top + 29.2, SEATED + 1.6, SEATED + 3.3, dark, id);
+    box(left + 6.2, left + 9.7, top + 30.4, top + 33.9, SEATED + 1.6, SEATED + 2.5, cream, id);
+    box(left + 11.9, left + 15.9, top + 39.0, top + 43.0, SEATED + 1.6, SEATED + 2.4, dark, id);
+    box(left + 6.1, left + 9.9, top + 45.8, top + 48.8, SEATED + 1.6, SEATED + 3.2, can, id);
+    box(left + 15.6, left + 19.3, top + 45.8, top + 48.8, SEATED + 1.6, SEATED + 3.2, can, id);
+    box(left + 2.4, left + 9.9, bottom - 7.3, bottom + 0.6, SEATED + 1.6, SEATED + 4.8, can, id);
+    box(left + 15.3, left + 22.9, bottom - 7.3, bottom + 0.6, SEATED + 1.6, SEATED + 4.8, can, id);
   }
 
-  // ── NUCLEO-L432KC on J10 and J11, USB upward: 18.5 × 50.3 mm, so its USB end stands some 2.7 mm
-  // above the top edge of the carrier.
+  // ── NUCLEO-L432KC on J10 and J11, USB upward. Outline measured on the drawing of ST's manual
+  // UM1956 (figure 5, to scale): 18.54 × 50.29 mm, the first pins 8.89 mm from the USB end, the last
+  // 5.84 mm from the other end, the USB socket 1.1 mm past the edge. On this carrier the board ends
+  // 1.6 mm inside the top edge.
   {
     const id = 'supervisor';
     const pcb = matt(0xe9ebe8, 0.55);
@@ -208,15 +222,17 @@ export function buildCarrierBlade() {
     const left = rowA[0] - 1.65;
     const right = rowB[0] + 1.65;
     const middle = (left + right) / 2;
-    const bottom = rowA[3] + 1.5;
-    const top = bottom - 50.29;
+    const top = rowA[2] - 8.89;
+    const bottom = top + 50.29;
     box(rowA[0] - 1.25, rowA[0] + 1.25, rowA[2] - 1.27, rowA[3] + 1.27, SOCKET, SEATED, chip, id);
     box(rowB[0] - 1.25, rowB[0] + 1.25, rowB[2] - 1.27, rowB[3] + 1.27, SOCKET, SEATED, chip, id);
     box(left, right, top, bottom, SEATED, SEATED + 1.6, pcb, id);
-    box(middle - 3.9, middle + 3.9, top - 0.6, top + 5.2, SEATED + 1.6, SEATED + 4.2, can, id);
-    box(middle - 3.5, middle + 3.5, top + 9, top + 16, SEATED + 1.6, SEATED + 3.0, chip, id);
-    box(middle - 3.5, middle + 3.5, top + 27, top + 34, SEATED + 1.6, SEATED + 3.0, chip, id);
-    box(middle - 2.0, middle + 2.0, top + 41, top + 44.4, SEATED + 1.6, SEATED + 3.4, can, id);
+    // The USB socket, a small chip, the processor, the crystal, and the reset button at the far end.
+    box(middle - 4.0, middle + 4.0, top - 1.1, top + 4.5, SEATED + 1.6, SEATED + 4.2, can, id);
+    box(middle - 2.5, middle + 2.5, top + 16.6, top + 20.6, SEATED + 1.6, SEATED + 3.2, chip, id);
+    box(middle - 2.5, middle + 2.5, top + 28.9, top + 33.9, SEATED + 1.6, SEATED + 2.3, chip, id);
+    box(middle - 3.2, middle, top + 40.6, top + 42.2, SEATED + 1.6, SEATED + 2.3, can, id);
+    box(middle - 3.0, middle + 3.0, top + 46.5, top + 50.0, SEATED + 1.6, SEATED + 3.4, can, id);
   }
 
   // ── The five small modules, each standing on edge in its socket strip.
