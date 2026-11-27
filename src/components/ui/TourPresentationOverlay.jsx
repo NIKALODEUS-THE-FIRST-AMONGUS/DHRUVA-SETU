@@ -36,13 +36,13 @@ export default function TourPresentationOverlay({
       id: 2,
       timeWindow: "00:20 - 00:40",
       phaseTag: "PHASE 2 // HYDRODYNAMICS",
-      title: "6-DOF Spar Buoy & Mooring",
+      title: "The Buoy & Its Mooring",
       subTitle: "Stokes Drift Damping & 280kg Benthic Clump Anchor",
       icon: Anchor,
-      desc: "A high-aspect-ratio slender spar buoy engineered with 6 degrees-of-freedom compliance to minimize heave and pitch resonance in heavy Southern Ocean swells.",
+      desc: "A low hull with no mast for ice to grip: a 25° cone at the waterline, so closing ice lifts the hull instead of crushing it, a Ø320 ice belt, and a ring keel hung 400 mm below to keep it upright in the swell.",
       points: [
         "12-strand braided Kevlar-29 catenary line with Duplex 2205 anti-kink swivel.",
-        "280 kg cast-iron gravity clump anchor with anti-drift mud flukes at -48m.",
+        "280 kg cast-iron gravity clump anchor with anti-drift mud flukes on the sea floor at 220 m.",
         "45° eccentric keel fairlead ensures zero cable tangling with profiling CTD."
       ],
       metrics: [
@@ -58,7 +58,7 @@ export default function TourPresentationOverlay({
       title: "Internal Avionics & 20K BOM",
       subTitle: "ESP32-S3 FreeRTOS, MPPT Solar & Cold-Hardened LiFePO4",
       icon: Cpu,
-      desc: "Housed in a hermetically sealed acrylic cutaway chamber with internal amber heating, the dual-core ESP32-S3 computer orchestrates autonomous winch profiling and LoRa RF telemetry.",
+      desc: "Shown here on the inspection table, out of the hull: the dual-core ESP32-S3 computer orchestrates autonomous winch profiling and LoRa RF telemetry.",
       points: [
         "Optimized Student Prototype BOM: ₹19,450 INR (strictly within ₹20K cap).",
         "TI BQ24650 synchronous MPPT controller harvesting 2.4W net polar solar energy.",

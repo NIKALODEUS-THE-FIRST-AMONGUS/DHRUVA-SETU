@@ -1,15 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Navigation, RefreshCw } from 'lucide-react';
+import { Navigation } from 'lucide-react';
 import { currentModel } from '../../constants/currentModel';
 
 /**
- * Isolated Ocean Current & Drift Readout HUD (Prydz Bay MIZ)
- * Decoupled from VFXScene render loop to eliminate 60fps React reconciliation overhead.
+ * The current under the buoy, and one line that names the sea this visit opened on.
+ *
+ * Every visit draws its own scene: sun, air, sea state, ice and snow. The scene is not chosen with a
+ * button; it comes with the visit, as weather does. (`?seed=` in the address repeats one.)
+ * The numbers are sent here by the scene four times a second, so the 3D loop never waits on React.
  */
 const CurrentDriftHUD = React.memo(function CurrentDriftHUD({
   selectedPartId,
   isTourRunning,
-  onRerollSeed,
+  sceneLine = '',
   telemetrySubscriberRef
 }) {
   const [telemetry, setTelemetry] = useState(() => {
@@ -39,10 +42,9 @@ const CurrentDriftHUD = React.memo(function CurrentDriftHUD({
       id="current-drift-hud"
       className={`current-drift-hud ${selectedPartId ? 'part-inspecting' : ''} ${isTourRunning ? 'tour-active' : ''}`}
     >
-      {/* Rotating Compass Dial */}
       <div
         className="current-compass-dial"
-        title={`Heading: ${telemetry.headingDeg.toFixed(1)}° (Westward Antarctic Slope Current)`}
+        title={`The current sets toward ${telemetry.headingDeg.toFixed(0)}° (simulated)`}
       >
         <span className="compass-cardinal compass-n">N</span>
         <span className="compass-cardinal compass-s">S</span>
@@ -53,50 +55,28 @@ const CurrentDriftHUD = React.memo(function CurrentDriftHUD({
           style={{
             transform: `rotate(${telemetry.headingDeg}deg)`,
             transformOrigin: 'center center',
-            transition: 'transform 0.15s ease-out'
+            transition: 'transform 0.25s ease-out'
           }}
         >
           <Navigation size={17} className="needle-icon" />
         </div>
       </div>
 
-      {/* Readout Numbers & Seed Controls */}
       <div className="current-readout-col">
-        <div className="current-readout-eyebrow">
-          Prydz Bay Current
-        </div>
+        <div className="current-readout-eyebrow">Current · simulated</div>
         <div className="current-readout-values">
-          <span
-            id="current-heading-val"
-            className="current-heading-val"
-          >
-            {telemetry.headingDeg.toFixed(1)}°
+          <span id="current-heading-val" className="current-heading-val">
+            {telemetry.headingDeg.toFixed(0)}°
           </span>
-          <span
-            id="current-speed-val"
-            className="current-speed-val"
-          >
+          <span id="current-speed-val" className="current-speed-val">
             {telemetry.speedCmpSec.toFixed(1)} cm/s
           </span>
         </div>
-        <div className="current-seed-row">
-          <span
-            id="current-seed-val"
-            className="current-seed-val"
-          >
-            Seed #{telemetry.seed}
-          </span>
-          <button
-            id="reroll-seed-btn"
-            type="button"
-            className="current-reroll-btn"
-            onClick={onRerollSeed}
-            title="Re-roll current drift seed"
-          >
-            <RefreshCw size={9} />
-            Re-roll
-          </button>
-        </div>
+        {sceneLine && (
+          <div id="scene-line" className="current-scene-line" title={`Scene ${telemetry.seed}`}>
+            {sceneLine}
+          </div>
+        )}
       </div>
     </div>
   );

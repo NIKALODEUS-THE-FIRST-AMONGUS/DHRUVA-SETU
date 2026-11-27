@@ -1,5 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Radio, Battery, Sun, MapPin, ChevronDown, Sliders, X, Play, Square, Zap, Flame } from 'lucide-react';
+import {
+  Radio, BatteryMedium, Sun, MapPin, ChevronDown, Sliders, X, Play, Square, Zap, Flame,
+  Snowflake, MoonStar, CloudDrizzle, RefreshCw, Gauge, Users
+} from 'lucide-react';
+
+/**
+ * The strip along the top: where we are, which season, what the buoy is doing.
+ *
+ * One line, read from left to right: name of the work, place, season; then the slide show, the readouts of
+ * the buoy (all simulated), the clock, and the two doors to settings and to the team.
+ */
+const SEASONS = [
+  { id: 'summer', label: 'Summer', icon: Sun, desc: 'Midnight sun: light all day, open water between the floes' },
+  { id: 'autumn', label: 'Autumn', icon: Snowflake, desc: 'Freeze-up: low sky, snow, the heaviest sea of the year' },
+  { id: 'winter', label: 'Winter', icon: MoonStar, desc: 'Polar night: no sun, close pack, aurora in clear air' },
+  { id: 'spring', label: 'Spring', icon: CloudDrizzle, desc: 'Thaw: broken cloud or sleet, the pack opening up' }
+];
 
 export default function TopBar({
   battery = 100.0,
@@ -25,328 +41,242 @@ export default function TopBar({
   heaterState = null,
   onSelectPart
 }) {
-  const [regionDropdownOpen, setRegionDropdownOpen] = useState(false);
-  const [seasonDropdownOpen, setSeasonDropdownOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState(null);
   const [timeStr, setTimeStr] = useState('');
-  
   const regionRef = useRef(null);
   const seasonRef = useRef(null);
 
   useEffect(() => {
-    const updateTime = () => {
-      const d = new Date();
-      setTimeStr(d.toISOString().substring(11, 19) + ' UTC');
-    };
+    const updateTime = () => setTimeStr(new Date().toISOString().substring(11, 19));
     updateTime();
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
   }, []);
 
-  // Close dropdowns on outside click
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (regionRef.current && !regionRef.current.contains(e.target)) {
-        setRegionDropdownOpen(false);
-      }
-      if (seasonRef.current && !seasonRef.current.contains(e.target)) {
-        setSeasonDropdownOpen(false);
-      }
+    const closeOnOutsideClick = (event) => {
+      const inRegion = regionRef.current && regionRef.current.contains(event.target);
+      const inSeason = seasonRef.current && seasonRef.current.contains(event.target);
+      if (!inRegion && !inSeason) setOpenMenu(null);
     };
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setOpenMenu(null);
+    };
+    document.addEventListener('click', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('click', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, []);
 
-  const stationName = activeRegion?.shortName || "PRYDZ BAY MIZ";
-  const stationShort = (activeRegion?.id === 'bharati_station' || stationName.includes('BHARATI')) ? 'BHARATI' : 'PRYDZ';
+  const stationName = activeRegion?.shortName || 'PRYDZ BAY MIZ';
   const coordinates = activeRegion?.coordinates || "68°22'S, 76°45'E";
+  const season = SEASONS.find((entry) => entry.id === activeSeason) || SEASONS[0];
+  const SeasonIcon = season.icon;
 
-  const seasons = [
-    { id: 'summer', label: 'Summer', emoji: '☀️', desc: 'Austral Summer (Midnight Sun — 24h Day)' },
-    { id: 'autumn', label: 'Blizzard', emoji: '❄️', desc: 'Austral Autumn Freeze (Blizzard & Snow)' },
-    { id: 'winter', label: 'Polar Night', emoji: '🌌', desc: 'Austral Winter (No Sun + Aurora)' },
-    { id: 'spring', label: 'Rain', emoji: '🌧️', desc: 'Austral Spring Rain (Ice Breakup & Sleet)' }
-  ];
-
-  const currentSeasonObj = seasons.find(s => s.id === activeSeason) || seasons[0];
+  let heaterClass = '';
+  let heaterText = null;
+  let heaterTitle = '';
+  if (heaterState) {
+    const temperature = `${heaterState.temperature > 0 ? '+' : ''}${heaterState.temperature.toFixed(1)} °C`;
+    if (heaterState.isTripped) {
+      heaterClass = 'is-alarm';
+      heaterText = 'CUT-OFF';
+      heaterTitle = 'The thermal breaker has opened at +45 °C. Open the heater to inspect and reset it.';
+    } else if (heaterState.isOverWattage) {
+      heaterClass = 'is-warn';
+      heaterText = 'OVER POWER';
+      heaterTitle = `Load ${(heaterState.powerWatts + 0.65).toFixed(1)} W is above the limit of ${(heaterState.sourceLimitWatts || 14.8).toFixed(1)} W. Open the heater to inspect it.`;
+    } else if (heaterState.isOverheat) {
+      heaterClass = 'is-warn';
+      heaterText = 'OVERHEAT';
+      heaterTitle = `Pad at ${heaterState.temperature.toFixed(1)} °C, above +35 °C. Open the heater to inspect it.`;
+    } else {
+      heaterClass = heaterState.powerWatts > 0 ? 'is-active' : '';
+      heaterText = temperature;
+      heaterTitle = `Battery heater: pad at ${temperature}, drawing ${heaterState.powerWatts.toFixed(1)} W. Open the heater to inspect it.`;
+    }
+  }
 
   return (
-    <header className="top-bar glass-panel">
-      {/* ════════════════════════════════════════════════
-          LEFT SIDE OF CENTER (Problem 3 Specifications)
-          1. Brand: Dhruva Setu, subtext, online green circle
-          2. Label: "Select Area"
-          3. Dropdown: Select Area menu
-          4. Label: "Select Season" + top-down Select Season menu
-          5. Button: Auto right next to season
-          ════════════════════════════════════════════════ */}
-      <div className="topbar-cluster-left">
-        {/* Step 1: Brand module with online glowing indicator */}
-        <div className="brand-group">
-          <div className="status-indicator-dot online" />
-          <div className="brand-text-block">
-            <div className="brand-title">
-              <span className="desktop-brand-title">DHRUVA SETU</span>
-              <span className="mobile-brand-title">DHRUVA</span>
-            </div>
-            <div className="brand-sub">SIH-26065 // POLAR OBSERVATORY</div>
+    <header className="tb">
+      <div className="tb-side tb-left">
+        <div className="tb-brand">
+          <span className="tb-brand-mark" aria-hidden="true" />
+          <div className="tb-brand-text">
+            <span className="tb-brand-name">Dhruva Setu</span>
+            <span className="tb-brand-sub">SIH 26065 · Simulation</span>
           </div>
         </div>
 
-        {/* Hairline Divider */}
-        <div className="topbar-cluster-divider" />
+        <div className="tb-select tb-select-place" ref={regionRef}>
+          <button
+            type="button"
+            id="topbar-region-btn"
+            className={`tb-select-btn ${openMenu === 'region' ? 'is-open' : ''}`}
+            aria-haspopup="listbox"
+            aria-expanded={openMenu === 'region'}
+            onClick={() => setOpenMenu(openMenu === 'region' ? null : 'region')}
+            title="Place of the deployment"
+          >
+            <MapPin size={14} aria-hidden="true" />
+            <span className="tb-select-value">{stationName}</span>
+            <span className="tb-select-note">{coordinates}</span>
+            <ChevronDown size={14} className="tb-chevron" aria-hidden="true" />
+          </button>
+          {openMenu === 'region' && (
+            <div className="tb-menu" role="listbox" aria-label="Place of the deployment">
+              <div className="tb-menu-title">Place</div>
+              {(regionsList || []).map((region) => (
+                <button
+                  type="button"
+                  key={region.id}
+                  role="option"
+                  aria-selected={region.id === activeRegion?.id}
+                  className={`tb-menu-item ${region.id === activeRegion?.id ? 'is-current' : ''}`}
+                  onClick={() => {
+                    if (onSelectRegion) onSelectRegion(region.id);
+                    setOpenMenu(null);
+                  }}
+                >
+                  <span className="tb-menu-name">{region.shortName || region.name}</span>
+                  <span className="tb-menu-note">{region.coordinates} · {region.basin}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
-        {/* Step 2 & 3: Small Label "Select Area" & Dropdown Menu */}
-        <div className="topbar-labeled-section">
-          <span className="topbar-section-label desktop-only">Select Area</span>
-          <div className="topbar-region-container" ref={regionRef}>
-            <button
-              type="button"
-              id="topbar-region-btn"
-              className="topbar-region-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                setRegionDropdownOpen(prev => !prev);
-                setSeasonDropdownOpen(false);
-              }}
-              title="Select Polar Deployment Zone"
-            >
-              <MapPin size={13} className="accent-cyan" />
-              <span className="topbar-region-label desktop-station-name">{stationName}</span>
-              <span className="topbar-region-label mobile-station-name">{stationShort}</span>
-              <span className="topbar-region-coord mono-readout desktop-only">{coordinates}</span>
-              <ChevronDown size={13} className={`chevron-icon ${regionDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {regionDropdownOpen && (
-              <div className="topbar-region-dropdown glass-panel" onClick={(e) => e.stopPropagation()}>
-                <div className="dropdown-header-title">POLAR DEPLOYMENT SECTORS</div>
-                {(regionsList || []).map((reg) => (
+        <div className="tb-select tb-select-season" ref={seasonRef}>
+          <button
+            type="button"
+            id="topbar-season-btn"
+            className={`tb-select-btn ${openMenu === 'season' ? 'is-open' : ''}`}
+            aria-haspopup="listbox"
+            aria-expanded={openMenu === 'season'}
+            onClick={() => setOpenMenu(openMenu === 'season' ? null : 'season')}
+            title={season.desc}
+          >
+            <SeasonIcon size={14} aria-hidden="true" />
+            <span className="tb-select-value">{season.label}</span>
+            <ChevronDown size={14} className="tb-chevron" aria-hidden="true" />
+          </button>
+          {openMenu === 'season' && (
+            <div className="tb-menu" role="listbox" aria-label="Season">
+              <div className="tb-menu-title">Season at 68° south</div>
+              {SEASONS.map((entry) => {
+                const EntryIcon = entry.icon;
+                return (
                   <button
                     type="button"
-                    key={reg?.id || Math.random()}
-                    className={`topbar-dropdown-item ${reg?.id && activeRegion?.id && reg.id === activeRegion.id ? 'active' : ''}`}
+                    key={entry.id}
+                    role="option"
+                    aria-selected={entry.id === activeSeason}
+                    className={`tb-menu-item ${entry.id === activeSeason ? 'is-current' : ''}`}
                     onClick={() => {
-                      if (reg?.id && onSelectRegion) onSelectRegion(reg.id);
-                      setRegionDropdownOpen(false);
+                      if (onChangeSeason) onChangeSeason(entry.id);
+                      setOpenMenu(null);
                     }}
                   >
-                    <div className="item-name-row">
-                      <span className="item-short-name">{reg?.shortName || reg?.name}</span>
-                      <span className="item-badge-basin">{reg?.station}</span>
-                    </div>
-                    <div className="item-coord-row mono-readout">{reg?.coordinates} • {reg?.basin}</div>
+                    <span className="tb-menu-name">
+                      <EntryIcon size={14} aria-hidden="true" />
+                      {entry.label}
+                    </span>
+                    <span className="tb-menu-note">{entry.desc}</span>
                   </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Hairline Divider */}
-        <div className="topbar-cluster-divider" />
-
-        {/* Step 4 & 5: Small Label "Select Season" & Top-Down Menu + Auto */}
-        <div className="topbar-labeled-section">
-          <span className="topbar-section-label desktop-only">Select Season</span>
-          <div className="topbar-season-combo-wrap">
-            <div className="topbar-season-dropdown-wrap" ref={seasonRef}>
-              <button
-                type="button"
-                id="topbar-season-btn"
-                className="topbar-season-dropdown-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSeasonDropdownOpen(prev => !prev);
-                  setRegionDropdownOpen(false);
-                }}
-                title={currentSeasonObj.desc}
-              >
-                <span className="season-pill-emoji">{currentSeasonObj.emoji}</span>
-                <span className="topbar-season-name">{currentSeasonObj.label}</span>
-                <ChevronDown size={13} className={`chevron-icon ${seasonDropdownOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              {seasonDropdownOpen && (
-                <div className="topbar-season-dropdown glass-panel" onClick={(e) => e.stopPropagation()}>
-                  <div className="dropdown-header-title">AUSTRAL POLAR SEASONS</div>
-                  {seasons.map((s) => (
-                    <button
-                      type="button"
-                      key={s.id}
-                      className={`topbar-dropdown-item ${s.id === activeSeason ? 'active' : ''}`}
-                      onClick={() => {
-                        onChangeSeason && onChangeSeason(s.id);
-                        setSeasonDropdownOpen(false);
-                      }}
-                    >
-                      <div className="item-name-row">
-                        <span className="season-item-title-box">
-                          <span className="season-dropdown-emoji">{s.emoji}</span>
-                          <span className="item-short-name">{s.label}</span>
-                        </span>
-                        {s.id === activeSeason && <span className="item-badge-basin">ACTIVE</span>}
-                      </div>
-                      <div className="item-coord-row mono-readout">{s.desc}</div>
-                    </button>
-                  ))}
-                </div>
-              )}
+                );
+              })}
             </div>
-
-            {/* Step 5: Right next to it is Auto */}
-            <button
-              type="button"
-              className={`topbar-season-cycle-btn ${isAutoSeasonCycle ? 'active' : ''}`}
-              onClick={onToggleAutoSeason}
-              title={isAutoSeasonCycle ? "Auto-cycling seasons: ON (18s interval)" : "Enable automatic 4-season climate cycle"}
-            >
-              <span className={isAutoSeasonCycle ? "spin-icon" : ""}>↺</span>
-              <span className="cycle-btn-text">Auto</span>
-            </button>
-          </div>
+          )}
         </div>
+
+        <button
+          type="button"
+          className={`tb-toggle ${isAutoSeasonCycle ? 'is-on' : ''}`}
+          aria-pressed={isAutoSeasonCycle}
+          onClick={onToggleAutoSeason}
+          title={isAutoSeasonCycle ? 'The seasons are changing by themselves. Press to hold this one.' : 'Let the seasons follow each other'}
+        >
+          <RefreshCw size={13} className={isAutoSeasonCycle ? 'tb-spin' : ''} aria-hidden="true" />
+          <span>Cycle</span>
+        </button>
       </div>
 
-      {/* ════════════════════════════════════════════════
-          RIGHT SIDE OF CENTER (Problem 3 Specifications)
-          1. Slide Show as it is
-          2. Dynamic Watts consumption (changes with every action) & Battery % (starts at 100%)
-          3. Preferences button
-          4. Team details in Information icon (at far right after preferences)
-          ════════════════════════════════════════════════ */}
-      <div className="topbar-cluster-right">
-        {/* Step 1: Slide Show button as it is */}
+      <div className="tb-side tb-right">
         {isTourRunning ? (
-          <button
-            type="button"
-            id="topbar-tour-btn"
-            className="topbar-tour-btn active-tour"
-            onClick={onExitTour}
-            title="Exit Slide Show Presentation"
-          >
-            <Square size={12} className="accent-red" />
-            <span className="number-bebas desktop-tour-text">EXIT SLIDES ({tourSeconds}S)</span>
-            <span className="number-bebas mobile-tour-text">EXIT ({tourSeconds}S)</span>
+          <button type="button" id="topbar-tour-btn" className="tb-tour is-running" onClick={onExitTour} title="Leave the slide show">
+            <Square size={12} aria-hidden="true" />
+            <span>End slides</span>
+            <span className="tb-num">{tourSeconds} s</span>
           </button>
         ) : (
-          <button
-            type="button"
-            id="topbar-tour-btn"
-            className="topbar-tour-btn"
-            onClick={onStartTour}
-            title="Launch Slide Show Presentation (Executive Mode)"
-          >
-            <Play size={12} className="accent-amber" />
-            <span className="desktop-tour-text">Slide Show</span>
-            <span className="mobile-tour-text">Slides</span>
+          <button type="button" id="topbar-tour-btn" className="tb-tour" onClick={onStartTour} title="The slide show: the system in two minutes">
+            <Play size={12} aria-hidden="true" />
+            <span>Slide show</span>
           </button>
         )}
 
-        {/* Step 2: Dynamic Watts Consumption (changes with actions) */}
-        <div className="hud-mini-pill power-chip mobile-hide" title={`Real-Time Dynamic Subsystem Power Draw: ${powerWatts.toFixed(1)}W | Solar Generation: ${solarWatts.toFixed(1)}W`}>
-          <Sun size={13} className="accent-amber" />
-          <span className="mono-readout font-bold">{powerWatts.toFixed(1)}W</span>
+        <div className="tb-readouts" aria-label="Readouts of the buoy, simulated">
+          <div className="tb-readout" title={`Load ${powerWatts.toFixed(1)} W · solar ${solarWatts.toFixed(1)} W (simulated)`}>
+            <Zap size={13} aria-hidden="true" />
+            <span className="tb-num">{powerWatts.toFixed(1)}</span>
+            <span className="tb-unit">W</span>
+          </div>
+          <div className={`tb-readout ${battery > 25 ? '' : 'is-alarm'}`} title={`Battery ${battery.toFixed(1)} % (simulated)`}>
+            <BatteryMedium size={14} aria-hidden="true" />
+            <span className="tb-num">{battery.toFixed(0)}</span>
+            <span className="tb-unit">%</span>
+          </div>
+          {heaterState && (
+            <button
+              type="button"
+              className={`tb-readout tb-readout-btn ${heaterClass}`}
+              onClick={() => onSelectPart && onSelectPart('kapton_pads')}
+              title={heaterTitle}
+            >
+              <Flame size={13} aria-hidden="true" />
+              <span className="tb-num">{heaterText}</span>
+            </button>
+          )}
+          <div className={`tb-readout tb-link ${isBreaching ? 'is-active' : ''}`} title={isBreaching ? 'A seal is at the surface: its tag is sending' : 'Radio link: listening'}>
+            <Radio size={13} aria-hidden="true" />
+            <span className="tb-num">{isBreaching ? 'UPLINK' : 'LISTEN'}</span>
+          </div>
         </div>
 
-        {/* Step 2: Simulated Battery Percentage (starts at 100%) */}
-        <div className="hud-mini-pill battery-chip" title={`LiFePO4 Buoy Battery State of Charge: ${battery.toFixed(1)}%`}>
-          <Battery size={13} className={battery > 25 ? "accent-green" : "accent-red"} />
-          <span className="mono-readout font-bold">{battery.toFixed(0)}%</span>
-        </div>
-
-        {/* Phase 6B: Compact Kapton Heater & Thermal Power Budget Chip */}
-        {heaterState && (
-          <button
-            type="button"
-            className={`hud-mini-pill thermal-chip ${
-              heaterState.isTripped ? 'cutoff' : heaterState.isOverWattage ? 'overwatt' : heaterState.isOverheat ? 'overheat' : heaterState.powerWatts > 0 ? 'heating' : ''
-            }`}
-            onClick={() => onSelectPart && onSelectPart('kapton_pads')}
-            title={
-              heaterState.isTripped
-                ? "BIMETALLIC BREAKER TRIPPED (+45°C CUTOFF) - Click to inspect & reset"
-                : heaterState.isOverWattage
-                ? `OVER-WATTAGE WARNING: ${(heaterState.powerWatts + 0.65).toFixed(1)}W > ${(heaterState.sourceLimitWatts || 14.8).toFixed(1)}W - Click to inspect`
-                : heaterState.isOverheat
-                ? `OVERHEAT WARNING: Pad ${heaterState.temperature.toFixed(1)}°C > +35°C - Click to inspect`
-                : `Kapton Thermal Control: ${heaterState.temperature > 0 ? '+' : ''}${heaterState.temperature.toFixed(1)}°C (${heaterState.powerWatts.toFixed(1)}W) - Click to inspect`
-            }
-          >
-            <Flame
-              size={13}
-              className={
-                heaterState.isTripped
-                  ? "accent-red"
-                  : (heaterState.isOverWattage || heaterState.isOverheat)
-                  ? "accent-amber blink-fast"
-                  : heaterState.powerWatts > 0
-                  ? "accent-amber"
-                  : "accent-cyan"
-              }
-            />
-            {heaterState.isTripped ? (
-              <span className="mono-readout font-bold text-cutoff">CUTOFF</span>
-            ) : heaterState.isOverWattage ? (
-              <span className="mono-readout font-bold text-overwatt">OVER-WATT</span>
-            ) : heaterState.isOverheat ? (
-              <span className="mono-readout font-bold text-overheat">OVERHEAT</span>
-            ) : (
-              <span className="mono-readout font-bold">
-                {heaterState.temperature > 0 ? '+' : ''}{heaterState.temperature.toFixed(1)}°C
-                <span className="mobile-hide" style={{ opacity: 0.7, marginLeft: '3px', fontWeight: 500 }}>
-                  ({heaterState.powerWatts.toFixed(1)}W)
-                </span>
-              </span>
-            )}
-          </button>
-        )}
-
-        {/* Real-Time SCADA Quality Tier Toggle Pill */}
         <button
           type="button"
-          className="hud-mini-pill quality-tier-chip mobile-hide"
+          className="tb-chip"
           onClick={onToggleQuality}
-          title={`Active GPU Quality Tier: ${String(qualityTier).toUpperCase()} (Click to toggle LOW / MED / HIGH)`}
+          title={`Picture quality: ${qualityTier}. Press to change (high, medium, low).`}
         >
-          <Zap size={12} className={qualityTier === 'high' ? "accent-cyan" : qualityTier === 'medium' ? "accent-amber" : "accent-green"} />
-          <span className="mono-readout font-bold uppercase">{qualityTier}</span>
+          <Gauge size={13} aria-hidden="true" />
+          <span className="tb-num">{String(qualityTier).toUpperCase()}</span>
         </button>
 
-        {/* LoRa SX1278 Uplink Burst Indicator */}
-        <div className={`hud-mini-pill mobile-hide ${isBreaching ? "uplink-bursting" : ""}`} title="LoRa SX1278 Acoustic & Surface Gateway (433.05 MHz)">
-          <div className="rf-meter-group" aria-hidden="true">
-            <span className="rf-meter-bar bar-1 active" />
-            <span className="rf-meter-bar bar-2 active" />
-            <span className={`rf-meter-bar bar-3 ${isBreaching ? 'active' : ''}`} />
-            <span className={`rf-meter-bar bar-4 ${isBreaching ? 'active' : ''}`} />
-          </div>
-          <Radio size={13} className={isBreaching ? "accent-green pulse-anim" : "accent-cyan"} />
-          <span className="mono-readout">{isBreaching ? "BURST" : "LORA"}</span>
+        <div className="tb-clock" title="Coordinated universal time">
+          <span className="tb-num">{timeStr}</span>
+          <span className="tb-unit">UTC</span>
         </div>
 
-        {/* UTC Clock */}
-        <div className="hud-mini-pill clock-pill mobile-hide">
-          <span className="mono-readout text-muted">{timeStr}</span>
-        </div>
-
-        {/* Step 3: Preferences button */}
         <button
           type="button"
-          className={`topbar-settings-btn ${sidebarOpen ? 'active' : ''}`}
+          className={`tb-icon-btn ${sidebarOpen ? 'is-on' : ''}`}
           onClick={onToggleSidebar}
-          title="Hardware Subsystems & Sea Preferences"
+          title="Settings of the sea and of the picture"
+          aria-label="Settings"
         >
           {sidebarOpen ? <X size={16} /> : <Sliders size={16} />}
         </button>
-
-        {/* Step 4: Team details in Information icon (repositioned to the far right after preferences) */}
         <button
           type="button"
-          className="topbar-info-circle-btn"
+          className="tb-icon-btn"
           onClick={onOpenTeamDetails}
-          title="Team SIH-26065 Details & Evaluator Grant Compliance"
+          title="Team Dhruva_1"
+          aria-label="Team"
         >
-          <span className="info-circle-text">ⓘ</span>
+          <Users size={16} />
         </button>
       </div>
     </header>

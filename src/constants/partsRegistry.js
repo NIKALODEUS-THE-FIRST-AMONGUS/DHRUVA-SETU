@@ -1,8 +1,7 @@
 import { HARDWARE_SPECS } from './hardwareSpecs';
 
 /**
- * Dhruva Setu - Cinematic Hardware Inspection Parts Registry
- * Phase 6A: Cinematic Inspection Registry
+ * Dhruva Setu: the parts that can be picked in the scene
  *
  * Schema per entry:
  * {
@@ -14,50 +13,51 @@ import { HARDWARE_SPECS } from './hardwareSpecs';
  *   role: string,
  *   connectsTo: string[], // part IDs
  *   cameraPose: { pos: [x, y, z], target: [x, y, z], fov: number }
+ *       in scene units (128 mm to the unit), with the buoy at the origin and the waterline at y = 0
  * }
  */
 
 export const PARTS_REGISTRY = [
   {
     id: 'hull',
-    name: 'Spherical HDPE Buoy Hull & IP68 Cutaway',
+    name: 'Hull DHRUVA-H2.3',
     group: 'Marine Structure & Enclosure',
     meshNames: ['hull_back', 'hull_bottom', 'hull_top', 'acrylic_window', 'solas_band'],
     specKey: 'hull',
-    role: 'Rotomolded marine-grade high-density polyethylene buoyant pressure envelope with optical acrylic cutaway for in-situ inspection.',
+    role: "Printed hull in bonded quadrants under a white topcoat: keel can Ø220, a 25° cone, the Ø320 glass-wrapped ice belt and a conical lid with no mast. Two O-ring joints, each closed by twelve M4 screws that stay outside the seal.",
     connectsTo: ['pv_strips', 'antenna', 'winch_drum', 'tether'],
     cameraPose: {
-      pos: [0.0, 1.4, 4.4],
-      target: [0.0, 0.2, 0.0],
-      fov: 44
-    }
-  },
-  {
-    id: 'pv_strips',
-    name: 'Conformal Monocrystalline PV Strips',
-    group: 'Renewable Power Generation',
-    meshNames: ['solar_patch_0', 'solar_patch_1', 'solar_patch_2'],
-    specKey: 'solar',
-    role: 'Flexible SunPower Gen III Maxeon back-contact solar array conformally laminated over the spherical buoy dome to capture low polar sun angles.',
-    connectsTo: ['mppt_regulator', 'hull', 'wiring_harness'],
-    cameraPose: {
-      pos: [1.8, 1.7, 3.0],
-      target: [0.0, 0.75, 0.0],
+      pos: [2.8, 1.9, 5.4],
+      target: [0.0, -0.1, 0.0],
       fov: 42
     }
   },
   {
+    id: 'pv_strips',
+    name: 'Solar panels on the lid',
+    group: 'Renewable Power Generation',
+    meshNames: ['solar_patch_0', 'solar_patch_1', 'solar_patch_2'],
+    specKey: 'solar',
+    role: "Two semi-flexible panels of about 3 W each, laid flush on the lid cone, fore and aft.",
+    connectsTo: ['mppt_regulator', 'hull', 'wiring_harness'],
+    cameraPose: {
+      pos: [1.6, 2.3, 3.1],
+      target: [0.0, 0.85, 0.3],
+      fov: 40
+    }
+  },
+  {
     id: 'antenna',
-    name: 'LoRa 433MHz Monopole & NavIC GNSS Patch',
+    name: 'Antenna cap',
     group: 'Surface Telemetry & Navigation',
     meshNames: ['lora_whip_antenna', 'copper_loading_coil', 'navic_gps_patch', 'mast_pillar'],
     specKey: 'pcb',
-    role: 'Sub-GHz 433MHz high-gain omnidirectional whip antenna and dual-band NavIC/GPS L1 active patch for stationkeeping and satellite sync.',
+    role: "The Ø120 cap of the lid. The GNSS and LoRa antennas sit under it: the printed plastic lets radio through, so nothing stands above the deck for ice to grip or wind to load.",
     connectsTo: ['esp32_s3', 'wiring_harness', 'hull'],
     cameraPose: {
-      pos: [0.75, 2.5, 2.1],
-      target: [0.05, 1.85, 0.0],
-      fov: 38
+      pos: [0.9, 2.3, 2.3],
+      target: [0.0, 1.12, 0.0],
+      fov: 36
     }
   },
   {
@@ -174,57 +174,57 @@ export const PARTS_REGISTRY = [
   },
   {
     id: 'winch_drum',
-    name: 'Winch Spool Reel & Stepper Motor',
+    name: 'Winch under its bell cover',
     group: 'Subsea Profiling Actuator',
     meshNames: ['winch_drum', 'cable_coil', 'winch_motor', 'gearbox_flange', 'slip_ring_capsule'],
     specKey: 'motor',
-    role: 'Planetary geared NEMA-17 stepper motor and 12-channel gold rotary slip ring spooling 200m of Kevlar-braided umbilical.',
+    role: "The winch sits on the deck plate under a sealed bell cover that is joined to the cradle tube, so the tether drops straight down the tube to the pod.",
     connectsTo: ['wiring_harness', 'ctd_sonde', 'hull'],
     cameraPose: {
-      pos: [0.0, -1.10, 2.60],
-      target: [0.0, -1.80, 0.0],
-      fov: 40
+      pos: [1.7, 1.7, 2.8],
+      target: [0.0, 0.35, 0.0],
+      fov: 38
     }
   },
   {
     id: 'tether',
-    name: 'Aramid Kevlar Tether & Subsea Swivel',
+    name: 'Mooring: eye on the ring keel, line, anchor',
     group: 'Mooring & Stationkeeping',
     meshNames: ['swivel_ring', 'standoff_arm', 'anchor_block'],
     specKey: 'mooring',
-    role: 'Para-Aramid 42kN tensile tether with Duplex 2205 anti-twist swivel anchoring the surface spar to the 350kg seabed clump sinker.',
+    role: "The mooring line is made fast to an eye on the rim of the ring keel, clear of the pod's path through the ring, and runs to the anchor on the sea floor.",
     connectsTo: ['hull'],
     cameraPose: {
-      pos: [1.60, -3.80, 4.40],
-      target: [0.35, -5.50, 0.0],
-      fov: 46
+      pos: [2.4, -4.3, 4.6],
+      target: [0.4, -5.2, 0.0],
+      fov: 44
     }
   },
   {
     id: 'ctd_sonde',
-    name: 'Autonomous CTD Sonde Titanium Housing',
+    name: 'Profiling pod Ø60 × 220',
     group: 'Oceanographic Instrumentation',
     meshNames: ['ctd_body', 'ctd_docking_collar', 'ctd_latch_ring', 'ctd_boot', 'ctd_stripe', 'ctd_cage'],
     specKey: 'ctd',
-    role: 'Pressure-neutral grade 5 titanium profiling housing rated to 20 bar (200m depth) with integrated conical docking receiver interface.',
+    role: "A printed tube with a rounded top. It parks inside the cradle tube of the hull and is lowered through the ring keel on its tether.",
     connectsTo: ['winch_drum', 'ctd_sensors'],
     cameraPose: {
-      pos: [0.45, -3.75, 2.70],
-      target: [0.0, -3.95, 0.0],
+      pos: [1.5, -0.7, 2.9],
+      target: [0.0, -1.06, 0.0],
       fov: 36
     }
   },
   {
     id: 'ctd_sensors',
-    name: 'Conductivity Flow Cell & Pt1000 RTD',
+    name: 'Probes of the pod',
     group: 'Oceanographic Instrumentation',
     meshNames: ['ctd_conductivity_cell', 'ctd_rtd_probe', 'ctd_led_beacon'],
     specKey: 'ctd',
-    role: '4-electrode platinized quartz conductivity cell and Pt1000 Class 1/10 DIN RTD needle acquiring 8Hz halocline profiles.',
+    role: "At the lower end of the pod, behind a guard ring: the temperature needle, the two electrodes of the conductivity cell and the pressure port.",
     connectsTo: ['ctd_sonde'],
     cameraPose: {
-      pos: [0.22, -4.35, 1.85],
-      target: [0.0, -4.68, 0.0],
+      pos: [1.0, -2.5, 1.5],
+      target: [0.0, -1.98, 0.0],
       fov: 30
     }
   },

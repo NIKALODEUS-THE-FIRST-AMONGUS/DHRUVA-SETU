@@ -1,219 +1,105 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../constants/config';
-import { generateBrushedMetalMap } from './ProceduralTextures';
+import { MM, revolve, consolidate } from './DhruvaHullVFX';
+import { UNITS_PER_METRE, SEABED_Y } from './sceneScale';
 
 /**
- * Subsea CTD Profiler Sonde (SBE-49 FastCAT & TI MSP430 Ultra-Low-Power Architecture)
- * Complete visual overhaul:
- * 1. High-fidelity titanium CTD rosette cage with platinized conductivity flow tube & Pt1000 RTD
- * 2. Real-time floating 3D billboard HUD label showing instrument identity & live depth readout
- * 3. Continuous vertical sounding line down to the benthic floor (-48m abyss) with depth gauge marker rings
+ * The profiling pod and its tether.
+ *
+ * The pod is the Ø60 × 220 mm tube that parks inside the cradle tube of hull DHRUVA-H2.3 and is
+ * lowered through the ring keel on its tether. The tether is a chain of 33 points that hangs,
+ * trails in the current and swings as a line does; the pod turns to follow its last link.
+ * Below it lies the sea floor of the scene, with the stones the ice has dropped on it.
  */
 export function createCTDSonde() {
   const sondeGroup = new THREE.Group();
   sondeGroup.name = "ctdSondeGroup";
-  sondeGroup.position.set(0, -3.95, 0);
+  sondeGroup.position.set(0, -1.06, 0);
 
-  const brushedMetal = generateBrushedMetalMap();
+  // ── The profiling pod: a printed tube Ø60 × 220 mm that parks inside the cradle tube of the hull.
+  // Its middle is the origin of this group; the tether is made fast to the bail on its top,
+  // 0.98 units above the middle. Sizes are in millimetres, as on the hull.
+  const podPaint = new THREE.MeshStandardMaterial({ color: 0xe4e7e5, roughness: 0.45, metalness: 0.0 });
+  const podBand = new THREE.MeshStandardMaterial({ color: 0xd9822b, roughness: 0.5, metalness: 0.0 });
+  const podSteel = new THREE.MeshStandardMaterial({ color: 0xb4bac0, roughness: 0.3, metalness: 0.9 });
+  const podDark = new THREE.MeshStandardMaterial({ color: 0x1c2024, roughness: 0.6, metalness: 0.1 });
+  const probeSteel = podSteel.clone();
 
-  // 1. Titanium Cylindrical Pressure Housing (Grade 5 Ti-6Al-4V Marine Alloy)
-  const bodyGeo = new THREE.CylinderGeometry(0.22, 0.22, 1.15, 32);
-  const bodyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x94a3b8, // Electropolished marine titanium
-    roughness: 0.16,
-    metalness: 0.94,
-    clearcoat: 0.40,
-    clearcoatRoughness: 0.08,
-    bumpMap: brushedMetal,
-    bumpScale: 0.005
-  });
-  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-  bodyMesh.name = "ctd_body";
-  bodyMesh.userData.partId = "ctd_sonde";
-  bodyMesh.castShadow = true;
-  sondeGroup.add(bodyMesh);
+  const podPart = (mesh, partId, name) => {
+    mesh.userData.partId = partId;
+    mesh.name = name;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    sondeGroup.add(mesh);
+    return mesh;
+  };
 
-  // 1B. Upper Conical Docking Collar (Nests seamlessly inside Keel Moonpool Receiver)
-  const dockingCollarGeo = new THREE.CylinderGeometry(0.08, 0.22, 0.32, 32);
-  const dockingCollarMat = new THREE.MeshStandardMaterial({
-    color: 0x475569, // Hard-anodized marine titanium
-    metalness: 0.92,
-    roughness: 0.2
-  });
-  const dockingCollar = new THREE.Mesh(dockingCollarGeo, dockingCollarMat);
-  dockingCollar.position.y = 0.72;
-  dockingCollar.name = "ctd_docking_collar";
-  dockingCollar.userData.partId = "ctd_sonde";
-  sondeGroup.add(dockingCollar);
+  // Body: flat sensor end below, rounded top so it finds its way back into the tube.
+  podPart(
+    new THREE.Mesh(
+      revolve(
+        [
+          [[0, -110], [25, -110]],
+          [[25, -110], [30, -105]],
+          [[30, -105], [30, 44]],
+          [[30, 62], [30, 90]],
+          [[30, 90], [29, 99], [25, 105.5], [17, 109], [7, 110]],
+          [[7, 110], [0, 110]],
+        ],
+        40,
+        0,
+        Math.PI * 2,
+        0,
+      ),
+      podPaint,
+    ),
+    'ctd_sonde',
+    'ctd_body',
+  );
 
-  // Inductive Contact & Latching Ring (Gold band that seals into guide tube)
-  const latchRingGeo = new THREE.TorusGeometry(0.18, 0.016, 12, 32);
-  const latchRingMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.95, roughness: 0.1 });
-  const latchRing = new THREE.Mesh(latchRingGeo, latchRingMat);
-  latchRing.rotation.x = Math.PI / 2;
-  latchRing.position.y = 0.62;
-  latchRing.name = "ctd_latch_ring";
-  latchRing.userData.partId = "ctd_sonde";
-  sondeGroup.add(latchRing);
+  // One orange band, so the pod can be seen in dark water and its turning can be read.
+  podPart(new THREE.Mesh(revolve([[[30.2, 44], [30.2, 62]]], 40, 0, Math.PI * 2, 0), podBand), 'ctd_sonde', 'ctd_stripe');
 
-  // Flexible Neoprene Strain-Relief Cable Boot
-  const bootGeo = new THREE.CylinderGeometry(0.035, 0.075, 0.22, 16);
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8, metalness: 0.1 });
-  const bootMesh = new THREE.Mesh(bootGeo, bootMat);
-  bootMesh.position.y = 0.98;
-  bootMesh.name = "ctd_boot";
-  bootMesh.userData.partId = "ctd_sonde";
-  sondeGroup.add(bootMesh);
+  // Bail for the tether.
+  const bail = podPart(new THREE.Mesh(new THREE.TorusGeometry(7 * MM, 1.6 * MM, 8, 20), podSteel), 'ctd_sonde', 'ctd_bail');
+  bail.position.y = 117 * MM;
 
-  // SBE-49 Yellow/Orange High-Visibility Band
-  const stripeGeo = new THREE.CylinderGeometry(0.225, 0.225, 0.22, 32);
-  const stripeMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    roughness: 0.35,
-    metalness: 0.2
-  });
-  const stripeMesh = new THREE.Mesh(stripeGeo, stripeMat);
-  stripeMesh.position.y = 0.25;
-  stripeMesh.name = "ctd_stripe";
-  stripeMesh.userData.partId = "ctd_sonde";
-  sondeGroup.add(stripeMesh);
-
-  // Protective Titanium Rosette Cage Bars around lower sensor array
-  const cageGroup = new THREE.Group();
-  cageGroup.name = "ctd_cage";
-  cageGroup.userData.partId = "ctd_sonde";
-  const barGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.55, 8);
-  const barMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.15 });
-
-  for (let bi = 0; bi < 6; bi++) {
-    const barAngle = (bi / 6) * Math.PI * 2;
-    const bar = new THREE.Mesh(barGeo, barMat);
-    bar.position.set(Math.cos(barAngle) * 0.26, -0.72, Math.sin(barAngle) * 0.26);
-    bar.userData.partId = "ctd_sonde";
-    cageGroup.add(bar);
+  // Sensor end: three guard posts and a ring keep the probes off the bottom and off the ice.
+  const guard = new THREE.Group();
+  guard.userData.partId = 'ctd_sonde';
+  for (let i = 0; i < 3; i++) {
+    const angle = (i / 3) * Math.PI * 2 + 0.5;
+    const guardPost = new THREE.Mesh(new THREE.CylinderGeometry(2 * MM, 2 * MM, 26 * MM, 8), podSteel);
+    guardPost.position.set(Math.cos(angle) * 24 * MM, -123 * MM, Math.sin(angle) * 24 * MM);
+    guardPost.userData.partId = 'ctd_sonde';
+    guard.add(guardPost);
   }
+  const guardRing = new THREE.Mesh(new THREE.TorusGeometry(24 * MM, 2 * MM, 8, 28), podSteel);
+  guardRing.rotation.x = Math.PI / 2;
+  guardRing.position.y = -136 * MM;
+  guardRing.userData.partId = 'ctd_sonde';
+  guard.add(guardRing);
+  guard.name = 'ctd_cage';
+  sondeGroup.add(guard);
 
-  // Cage guard bumper rings (top and bottom)
-  const cageRingGeo = new THREE.TorusGeometry(0.26, 0.016, 8, 24);
-  const ring1 = new THREE.Mesh(cageRingGeo, barMat);
-  ring1.rotation.x = Math.PI / 2;
-  ring1.position.y = -0.48;
-  ring1.userData.partId = "ctd_sonde";
-  cageGroup.add(ring1);
-
-  const ring2 = new THREE.Mesh(cageRingGeo, barMat);
-  ring2.rotation.x = Math.PI / 2;
-  ring2.position.y = -0.98;
-  ring2.userData.partId = "ctd_sonde";
-  cageGroup.add(ring2);
-
-  sondeGroup.add(cageGroup);
-
-  // Platinized Conductivity Flow Cell (Illuminated quartz tube)
-  const cellGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.38, 16);
-  const cellMat = new THREE.MeshStandardMaterial({
-    color: 0x06b6d4, // Glowing electric cyan
-    emissive: 0x0891b2,
-    emissiveIntensity: 0.75,
-    roughness: 0.12,
-    metalness: 0.85
+  // The probes: a temperature needle, the two electrodes of the conductivity cell, the pressure port.
+  const needle = podPart(new THREE.Mesh(new THREE.CylinderGeometry(1.2 * MM, 1.2 * MM, 20 * MM, 8), probeSteel), 'ctd_sensors', 'ctd_rtd_probe');
+  needle.position.set(-9 * MM, -120 * MM, 6 * MM);
+  [-4, 4].forEach((offset) => {
+    const electrode = podPart(new THREE.Mesh(new THREE.CylinderGeometry(2.2 * MM, 2.2 * MM, 13 * MM, 10), podDark), 'ctd_sensors', 'ctd_conductivity_cell');
+    electrode.position.set(9 * MM, -116.5 * MM, offset * MM);
   });
-  const cellMesh = new THREE.Mesh(cellGeo, cellMat);
-  cellMesh.position.set(0.07, -0.72, 0);
-  cellMesh.name = "ctd_conductivity_cell";
-  cellMesh.userData.partId = "ctd_sensors";
-  sondeGroup.add(cellMesh);
+  const pressurePort = podPart(new THREE.Mesh(new THREE.CylinderGeometry(5 * MM, 5 * MM, 3 * MM, 16), probeSteel), 'ctd_sensors', 'ctd_pressure_port');
+  pressurePort.position.set(-2 * MM, -111.5 * MM, -11 * MM);
 
-  // Pt1000 RTD Temperature Needle Probe (Gold-plated micro-needle)
-  const rtdGeo = new THREE.CylinderGeometry(0.014, 0.005, 0.38, 8);
-  const rtdMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24,
-    metalness: 0.95,
-    roughness: 0.1
-  });
-  const rtdMesh = new THREE.Mesh(rtdGeo, rtdMat);
-  rtdMesh.position.set(-0.07, -0.72, 0);
-  rtdMesh.name = "ctd_rtd_probe";
-  rtdMesh.userData.partId = "ctd_sensors";
-  sondeGroup.add(rtdMesh);
-
-  // Pulsing Telemetry LED Beacon (Pulsing emerald green)
-  const ledGeo = new THREE.SphereGeometry(0.045, 12, 12);
+  // Status light behind the wall, near the top.
   const ledMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
-  const ledMesh = new THREE.Mesh(ledGeo, ledMat);
-  ledMesh.position.set(0, 0.62, 0);
-  ledMesh.name = "ctd_led_beacon";
-  ledMesh.userData.partId = "ctd_sensors";
-  sondeGroup.add(ledMesh);
+  const ledMesh = podPart(new THREE.Mesh(new THREE.SphereGeometry(2.2 * MM, 10, 8), ledMat), 'ctd_sensors', 'ctd_led_beacon');
+  ledMesh.castShadow = false;
+  ledMesh.position.set(0, 80 * MM, 30 * MM);
 
-  // Sonar / Acoustic Doppler Profiler Ripple Ring
-  const pingGeo = new THREE.RingGeometry(0.12, 0.85, 32);
-  pingGeo.rotateX(Math.PI / 2);
-  const pingMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.85,
-    side: THREE.DoubleSide
-  });
-  const pingMesh = new THREE.Mesh(pingGeo, pingMat);
-  pingMesh.position.y = -1.02;
-  sondeGroup.add(pingMesh);
-
-  // 1C. Conductivity Cell Active Centrifugal Pump Exhaust Micro-Cavitation Bubbles
-  const pumpBubbleGroup = new THREE.Group();
-  pumpBubbleGroup.position.set(0.07, -0.42, 0); // Directly above conductivity cell flow discharge
-  const pBubbleGeo = new THREE.SphereGeometry(0.016, 6, 6);
-  const pBubbleMat = new THREE.MeshBasicMaterial({
-    color: 0xbae6fd,
-    transparent: true,
-    opacity: 0.75,
-    depthWrite: false
-  });
-  const pumpBubbles = [];
-  for (let pbi = 0; pbi < 16; pbi++) {
-    const pbMesh = new THREE.Mesh(pBubbleGeo, pBubbleMat);
-    pbMesh.position.set(
-      (Math.random() - 0.5) * 0.04,
-      Math.random() * 0.45,
-      (Math.random() - 0.5) * 0.04
-    );
-    const pbScale = 0.5 + Math.random() * 0.9;
-    pbMesh.scale.setScalar(pbScale);
-    pumpBubbleGroup.add(pbMesh);
-    pumpBubbles.push({
-      mesh: pbMesh,
-      baseSpeed: 0.35 + Math.random() * 0.45,
-      offset: Math.random() * Math.PI * 2
-    });
-  }
-  sondeGroup.add(pumpBubbleGroup);
-
-  // 1D. Subsea LED Survey Cluster & Volumetric Deep-Water Floodlight
-  const subseaSpot = new THREE.SpotLight(0xdbeafe, 3.5, 30, Math.PI / 3.2, 0.45, 1.2);
-  subseaSpot.position.set(0, -0.65, 0);
-  subseaSpot.target.position.set(0, -12.0, 0);
-  sondeGroup.add(subseaSpot);
-  sondeGroup.add(subseaSpot.target);
-
-  const subseaPoint = new THREE.PointLight(0x38bdf8, 1.0, 6.0, 1.5);
-  subseaPoint.position.set(0, -0.75, 0);
-  sondeGroup.add(subseaPoint);
-
-  // Subtle downward volumetric cone mesh (water turbidity scattering)
-  const coneGeo = new THREE.ConeGeometry(2.0, 5.0, 16, 1, true);
-  coneGeo.translate(0, -2.5, 0);
-  coneGeo.rotateX(Math.PI);
-  const coneMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.08,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  });
-  const coneMesh = new THREE.Mesh(coneGeo, coneMat);
-  coneMesh.position.set(0, -0.65, 0);
-  sondeGroup.add(coneMesh);
+  // One mesh for each material of each part.
+  consolidate(sondeGroup);
 
   // 2. High-Precision SCADA Micro-Callout Tag with Optical Leader Line
   const labelCanvas = document.createElement('canvas');
@@ -225,9 +111,9 @@ export function createCTDSonde() {
     labelCtx.clearRect(0, 0, 512, 160);
 
     // Glowing dark translucent background card
-    labelCtx.fillStyle = 'rgba(6, 15, 30, 0.92)';
-    labelCtx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-    labelCtx.lineWidth = 3;
+    labelCtx.fillStyle = 'rgba(9, 14, 20, 0.86)';
+    labelCtx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    labelCtx.lineWidth = 2;
     labelCtx.beginPath();
     labelCtx.roundRect(6, 6, 500, 148, 12);
     labelCtx.fill();
@@ -240,40 +126,37 @@ export function createCTDSonde() {
     labelCtx.fill();
 
     // Instrument Title
-    labelCtx.fillStyle = '#ffffff';
+    labelCtx.fillStyle = '#e8eef2';
     labelCtx.font = '600 24px "JetBrains Mono", monospace';
-    labelCtx.fillText('SBE-49 FASTCAT CTD', 54, 50);
+    labelCtx.fillText('PROFILING POD', 54, 52);
 
     // Live Depth Metric
-    labelCtx.fillStyle = '#38bdf8';
-    labelCtx.font = '700 32px "JetBrains Mono", monospace';
-    labelCtx.fillText(`Z: -${depthMeters.toFixed(1)}m | TI MSP430`, 28, 114);
+    labelCtx.fillStyle = '#9fd3e6';
+    labelCtx.font = '700 34px "JetBrains Mono", monospace';
+    labelCtx.fillText(`DEPTH ${depthMeters.toFixed(1)} m`, 28, 116);
   }
 
   renderLabel(0.0);
   const labelTexture = new THREE.CanvasTexture(labelCanvas);
   labelTexture.minFilter = THREE.LinearFilter;
 
-  // Sleek, compact plane geometry positioned comfortably without screen-edge clipping
-  const labelGeo = new THREE.PlaneGeometry(1.25, 0.39);
-  const labelMat = new THREE.MeshBasicMaterial({
-    map: labelTexture,
-    transparent: true,
-    side: THREE.DoubleSide,
-    depthWrite: false
-  });
-  const labelMesh = new THREE.Mesh(labelGeo, labelMat);
-  labelMesh.position.set(1.05, 0.32, 0);
+  // The label always faces the lens, and is only shown while the pod is out on its line.
+  const labelMat = new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthWrite: false, fog: false });
+  const labelMesh = new THREE.Sprite(labelMat);
+  labelMesh.scale.set(1.5, 0.47, 1);
+  labelMesh.position.set(1.3, 0.36, 0);
+  labelMesh.visible = false;
   sondeGroup.add(labelMesh);
 
   // Optical leader line connecting callout tag to titanium sonde collar
   const leaderGeo = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(0.24, 0.22, 0),
-    new THREE.Vector3(0.42, 0.32, 0),
-    new THREE.Vector3(0.58, 0.32, 0)
+    new THREE.Vector3(0.25, 0.22, 0),
+    new THREE.Vector3(0.42, 0.36, 0),
+    new THREE.Vector3(0.56, 0.36, 0)
   ]);
-  const leaderMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 });
+  const leaderMat = new THREE.LineBasicMaterial({ color: 0xdfe7ec, transparent: true, opacity: 0.5 });
   const leaderLine = new THREE.Line(leaderGeo, leaderMat);
+  leaderLine.visible = false;
   sondeGroup.add(leaderLine);
 
   // 3. Flexible Multi-Segment Winch Cable (Hydrodynamic Catenary under tension & current drag)
@@ -284,97 +167,95 @@ export function createCTDSonde() {
   }
   const cableGeo = new THREE.BufferGeometry().setFromPoints(cablePoints);
   const cableMat = new THREE.LineBasicMaterial({
-    color: 0x38bdf8,
-    linewidth: 2,
+    color: 0xd6d0bb,
     transparent: true,
-    opacity: 0.92
+    opacity: 0.9
   });
   const cableMesh = new THREE.Line(cableGeo, cableMat);
 
-  // 4. Abyss Follow-Up Sounding Line & Depth Milestones (down to -48m benthic seabed)
+  // The tether as a body: a 4 mm line has a width when the lens is close. The thin line above
+  // carries the same points and keeps it visible from far away, where the body is less than a pixel.
+  const ROPE_SIDES = 6;
+  const ROPE_RADIUS = 2 * MM;
+  const ropePositions = new Float32Array((cableSegments + 1) * ROPE_SIDES * 3);
+  const ropeNormals = new Float32Array((cableSegments + 1) * ROPE_SIDES * 3);
+  const ropeIndices = [];
+  for (let ring = 0; ring < cableSegments; ring++) {
+    for (let side = 0; side < ROPE_SIDES; side++) {
+      const a = ring * ROPE_SIDES + side;
+      const b = ring * ROPE_SIDES + ((side + 1) % ROPE_SIDES);
+      const c = a + ROPE_SIDES;
+      const d = b + ROPE_SIDES;
+      ropeIndices.push(a, b, c, b, d, c);
+    }
+  }
+  const ropeGeo = new THREE.BufferGeometry();
+  ropeGeo.setAttribute('position', new THREE.BufferAttribute(ropePositions, 3));
+  ropeGeo.setAttribute('normal', new THREE.BufferAttribute(ropeNormals, 3));
+  ropeGeo.setIndex(ropeIndices);
+  const ropeMesh = new THREE.Mesh(
+    ropeGeo,
+    new THREE.MeshStandardMaterial({ color: 0xd6d0bb, roughness: 0.85, metalness: 0.0, side: THREE.DoubleSide }),
+  );
+  ropeMesh.name = 'tether_body';
+  ropeMesh.frustumCulled = false;
+
+  const _ropeTangent = new THREE.Vector3();
+  const _ropeSideA = new THREE.Vector3();
+  const _ropeSideB = new THREE.Vector3();
+  const _ropeRef = new THREE.Vector3();
+  function updateRope(nodes, count) {
+    for (let i = 0; i < count; i++) {
+      const before = Math.max(0, i - 1) * 3;
+      const after = Math.min(count - 1, i + 1) * 3;
+      _ropeTangent.set(nodes[after] - nodes[before], nodes[after + 1] - nodes[before + 1], nodes[after + 2] - nodes[before + 2]);
+      if (_ropeTangent.lengthSq() < 1e-10) _ropeTangent.set(0, -1, 0);
+      _ropeTangent.normalize();
+      _ropeRef.set(Math.abs(_ropeTangent.x) > 0.9 ? 0 : 1, 0, Math.abs(_ropeTangent.x) > 0.9 ? 1 : 0);
+      _ropeSideA.crossVectors(_ropeTangent, _ropeRef).normalize();
+      _ropeSideB.crossVectors(_ropeTangent, _ropeSideA);
+      for (let side = 0; side < ROPE_SIDES; side++) {
+        const angle = (side / ROPE_SIDES) * Math.PI * 2;
+        const cosine = Math.cos(angle);
+        const sine = Math.sin(angle);
+        const nx = _ropeSideA.x * cosine + _ropeSideB.x * sine;
+        const ny = _ropeSideA.y * cosine + _ropeSideB.y * sine;
+        const nz = _ropeSideA.z * cosine + _ropeSideB.z * sine;
+        const index = (i * ROPE_SIDES + side) * 3;
+        ropePositions[index] = nodes[i * 3] + nx * ROPE_RADIUS;
+        ropePositions[index + 1] = nodes[i * 3 + 1] + ny * ROPE_RADIUS;
+        ropePositions[index + 2] = nodes[i * 3 + 2] + nz * ROPE_RADIUS;
+        ropeNormals[index] = nx;
+        ropeNormals[index + 1] = ny;
+        ropeNormals[index + 2] = nz;
+      }
+    }
+    ropeGeo.attributes.position.needsUpdate = true;
+    ropeGeo.attributes.normal.needsUpdate = true;
+  }
+
+  // 4. The sea floor of the scene, with the stones the ice has dropped on it
   const abyssGroup = new THREE.Group();
   abyssGroup.name = "abyssSoundingGroup";
 
-  // Vertical illuminated sounding guide cable into the abyss
-  const abyssPoints = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -48, 0)];
-  const abyssLineGeo = new THREE.BufferGeometry().setFromPoints(abyssPoints);
-  const abyssLineMat = new THREE.LineDashedMaterial({
-    color: 0x0284c7,
-    dashSize: 0.8,
-    gapSize: 0.4,
-    transparent: true,
-    opacity: 0.55
-  });
-  const abyssLine = new THREE.Line(abyssLineGeo, abyssLineMat);
-  abyssLine.computeLineDistances();
-  abyssGroup.add(abyssLine);
-
-  // Depth marker rings every 10 meters into the abyss
-  const milestoneDepths = [
-    { depth: -10, label: "10m - MIXED LAYER" },
-    { depth: -20, label: "20m - PYCNOCLINE" },
-    { depth: -30, label: "30m - THERMOCLINE" },
-    { depth: -40, label: "40m - HALOCLINE" },
-    { depth: -48, label: "48m - BENTHIC FLOOR (ABYSS)" }
-  ];
-
-  milestoneDepths.forEach(m => {
-    // Glowing ring
-    const ringGeo = new THREE.RingGeometry(1.2, 1.28, 32);
-    ringGeo.rotateX(Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: m.depth === -48 ? 0xf59e0b : 0x0ea5e9,
-      transparent: true,
-      opacity: 0.65,
-      side: THREE.DoubleSide
-    });
-    const rMesh = new THREE.Mesh(ringGeo, ringMat);
-    rMesh.position.set(0, m.depth, 0);
-    abyssGroup.add(rMesh);
-
-    // Milestone text badge
-    const badgeCanvas = document.createElement('canvas');
-    badgeCanvas.width = 256;
-    badgeCanvas.height = 64;
-    const bCtx = badgeCanvas.getContext('2d');
-    bCtx.fillStyle = 'rgba(4, 9, 20, 0.85)';
-    bCtx.strokeStyle = m.depth === -48 ? '#f59e0b' : '#38bdf8';
-    bCtx.lineWidth = 3;
-    bCtx.beginPath();
-    bCtx.roundRect(4, 4, 248, 56, 8);
-    bCtx.fill();
-    bCtx.stroke();
-
-    bCtx.fillStyle = m.depth === -48 ? '#fbbf24' : '#e0f2fe';
-    bCtx.font = 'bold 22px "Bebas Neue", sans-serif';
-    bCtx.fillText(m.label, 14, 40);
-
-    const badgeTex = new THREE.CanvasTexture(badgeCanvas);
-    const badgeGeo = new THREE.PlaneGeometry(1.8, 0.45);
-    const badgeMat = new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
-    const badgeMesh = new THREE.Mesh(badgeGeo, badgeMat);
-    badgeMesh.position.set(1.8, m.depth, 0);
-    abyssGroup.add(badgeMesh);
-  });
-
   // 4B. Authentic Antarctic Benthic Abyssal Seafloor (-48.2m Abyss)
-  const seabedGeo = new THREE.CircleGeometry(32, 32);
+  const seabedGeo = new THREE.CircleGeometry(150, 48);
   seabedGeo.rotateX(-Math.PI / 2);
   const seabedMat = new THREE.MeshStandardMaterial({
-    color: 0x040c16, // Dark polar marine basaltic silt & diatomaceous ooze
+    color: 0x262e36, // silt
     roughness: 0.96,
     metalness: 0.08
   });
   const seabedMesh = new THREE.Mesh(seabedGeo, seabedMat);
-  seabedMesh.position.set(0, -48.2, 0);
+  seabedMesh.position.set(0, SEABED_Y - 0.02, 0);
   seabedMesh.receiveShadow = true;
   abyssGroup.add(seabedMesh);
 
   // Glacial Erratic Dropstones (Boulders ice-rafted by ancient calved glaciers)
   const stoneMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
+    color: 0x454e57,
     roughness: 0.92,
-    metalness: 0.12,
+    metalness: 0.0,
     flatShading: true
   });
   const stoneGeo = new THREE.DodecahedronGeometry(1.0, 1);
@@ -386,37 +267,10 @@ export function createCTDSonde() {
     const sScaleY = 0.4 + Math.random() * 0.8;
     const sScaleZ = 0.6 + Math.random() * 1.4;
     stone.scale.set(sScaleX, sScaleY, sScaleZ);
-    stone.position.set(Math.cos(sAng) * sDist, -48.2 + sScaleY * 0.45, Math.sin(sAng) * sDist);
+    stone.position.set(Math.cos(sAng) * sDist, SEABED_Y + sScaleY * 0.45, Math.sin(sAng) * sDist);
     stone.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
     abyssGroup.add(stone);
   }
-
-  // Mooring Clump Anchor & Benthos Acoustic Release Transponder
-  const anchorMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.85, metalness: 0.75 });
-  const anchorWeight = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.42, 20), anchorMat);
-  anchorWeight.position.set(0, -48.0, 0);
-  abyssGroup.add(anchorWeight);
-
-  // Cast iron anchor chain bridle
-  const chainMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.9, roughness: 0.3 });
-  const chainGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.8, 8);
-  const chainBridle = new THREE.Mesh(chainGeo, chainMat);
-  chainBridle.position.set(0, -47.4, 0);
-  abyssGroup.add(chainBridle);
-
-  // Acoustic Release Transponder Canister (Safety Yellow with Hydrophone Transducers)
-  const transponderMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.2 });
-  const transponderCan = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.75, 16), transponderMat);
-  transponderCan.position.set(0.35, -47.2, 0);
-  abyssGroup.add(transponderCan);
-
-  // Acoustic transducer transducer head (black ceramic)
-  const xducerMesh = new THREE.Mesh(
-    new THREE.ConeGeometry(0.10, 0.14, 16),
-    new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4 })
-  );
-  xducerMesh.position.set(0.35, -46.75, 0);
-  abyssGroup.add(xducerMesh);
 
   // Freeze static benthic abyss dropstones & anchor mooring matrices
   abyssGroup.updateMatrixWorld(true);
@@ -424,26 +278,26 @@ export function createCTDSonde() {
     if (obj.isMesh) obj.matrixAutoUpdate = false;
   });
 
-  // 5. CTD Depth Trail (Spheres representing historical CTD profile points)
+  // 5. Marks of the cast: one small bead for every two metres the pod has travelled.
   const trailGroup = new THREE.Group();
-  const maxTrailPoints = 40;
-  const trailItems = [];
-  const sphereGeo = new THREE.SphereGeometry(0.12, 14, 14);
+  const maxTrailPoints = 60;
+  const trailMesh = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.09, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
+    maxTrailPoints,
+  );
+  trailMesh.name = 'cast_marks';
+  trailMesh.count = 0;
+  trailMesh.frustumCulled = false;
+  trailGroup.add(trailMesh);
+  const _trailMatrix = new THREE.Matrix4();
+  const _trailColor = new THREE.Color();
 
-  for (let i = 0; i < maxTrailPoints; i++) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.75
-    });
-    const s = new THREE.Mesh(sphereGeo, mat);
-    s.visible = false;
-    trailGroup.add(s);
-    trailItems.push({ mesh: s, mat, y: 0 });
-  }
+  trailGroup.add(ropeMesh);
 
   let trailIdx = 0;
   let lastTrailY = 0;
+  let trailShown = false;
   let lastRenderedDepth = -999;
 
   const _tempExit = new THREE.Vector3();
@@ -527,17 +381,24 @@ export function createCTDSonde() {
       } else {
         // 3. Deployed state (>0 m):
         // Depth (y) comes from the winch state
-        const profilingDrop = (targetDepthMeters / CONFIG.MAX_DEPTH_METERS) * 38.0;
+        // Depth is drawn at the scale of the hull: one metre of line is 7.8 units.
+        const profilingDrop = Math.min(targetDepthMeters, CONFIG.MAX_DEPTH_METERS) * UNITS_PER_METRE;
         const targetWorldY = dockedPos.y - profilingDrop;
 
         // Decoupled vertical heave dynamics: sonde descends at winch payout speed, damped
-        sondeGroup.position.y += (targetWorldY - sondeGroup.position.y) * 0.14;
+        const wanted = (targetWorldY - sondeGroup.position.y) * 0.14;
+        const mostThisFrame = 6.0 * UNITS_PER_METRE * dt; // six metres a second, hauling or paying out
+        sondeGroup.position.y += Math.max(-mostThisFrame, Math.min(mostThisFrame, wanted));
 
         // Decoupled trailing lag under current drag
-        const tetherDeployed = Math.max(0.75, profilingDrop + 0.85);
+        // Line out: what is paid out for this depth, plus the short length that runs from the
+        // winch down the cradle tube to the bail of the parked pod.
+        const parkedLine = Math.max(0.05, exitPos.y - (dockedPos.y + 0.98));
+        const tetherDeployed = (profilingDrop + parkedLine) * 1.01;
         const maxAllowedLag = tetherDeployed * 0.35;
         // Bounded lag: proportional to depth and current speed
-        const trailOffset = Math.min(maxAllowedLag, targetDepthMeters * 0.025 * cSpeed);
+        // The pod trails down-current: about six degrees off the plumb line in a 10 cm/s current.
+        const trailOffset = Math.min(maxAllowedLag, profilingDrop * cSpeed * 1.05);
 
         const targetX = exitPos.x + dirX * trailOffset;
         const targetZ = exitPos.z + dirZ * trailOffset;
@@ -608,7 +469,7 @@ export function createCTDSonde() {
           const oldPz = nodePrev[idx + 2];
 
           // Depth-stratified current flow attenuation (Ekman profile)
-          const depthRatio = Math.min(1.0, Math.max(0.0, -py / 40.0));
+          const depthRatio = Math.min(1.0, Math.max(0.0, -py / (40.0 * UNITS_PER_METRE)));
           const currentFactor = 1.0 - depthRatio * 0.65; // Stronger at surface, slowing deeper
           const curVx = flow.x * currentFactor;
           const curVz = flow.z * currentFactor;
@@ -632,9 +493,15 @@ export function createCTDSonde() {
           nodePrev[idx + 1] = py;
           nodePrev[idx + 2] = pz;
 
-          nodePos[idx] = nextX;
-          nodePos[idx + 1] = nextY;
-          nodePos[idx + 2] = nextZ;
+          // A line under load lies close to the straight run between its ends; what is left over
+          // is its bow in the current and its strumming.
+          const share = i / (NUM_NODES - 1);
+          const chordX = exitPos.x + (_tempEyelet.x - exitPos.x) * share;
+          const chordY = exitPos.y + (_tempEyelet.y - exitPos.y) * share;
+          const chordZ = exitPos.z + (_tempEyelet.z - exitPos.z) * share;
+          nodePos[idx] = nextX + (chordX - nextX) * 0.22;
+          nodePos[idx + 1] = nextY + (chordY - nextY) * 0.22;
+          nodePos[idx + 2] = nextZ + (chordZ - nextZ) * 0.22;
         }
 
         // PBD Distance Constraint Relaxation (3 iterations for stable catenary curve)
@@ -723,6 +590,7 @@ export function createCTDSonde() {
         cablePositions[i * 3 + 2] = nodePos[i * 3 + 2];
       }
       cableGeo.attributes.position.needsUpdate = true;
+      updateRope(nodePos, NUM_NODES);
 
       // Real-time Depth HUD Billboard texture refresh
       if (Math.abs(targetDepthMeters - lastRenderedDepth) > 0.4) {
@@ -731,53 +599,34 @@ export function createCTDSonde() {
         labelTexture.needsUpdate = true;
       }
 
-      // Keep label facing viewer's general direction
-      labelMesh.rotation.y = Math.sin(time * 0.3) * 0.15;
-
-      // Dynamic Deep-Water Subsea LED Floodlight Scaling (intensifies as sunlight fades)
-      const depthFactor = Math.min(1.0, targetDepthMeters / 30.0);
-      subseaSpot.intensity = 2.0 + depthFactor * 4.5;
-      subseaPoint.intensity = 0.8 + depthFactor * 1.8;
-      coneMat.opacity = 0.04 + depthFactor * 0.12;
-
-      // Sonar active acoustic ping
-      const pingScale = ((time * 2.2) % 2.0) * 2.4 + 0.5;
-      pingMesh.scale.set(pingScale, pingScale, pingScale);
-      pingMat.opacity = Math.max(0, 0.9 - (pingScale / 5.0));
+      const deployed = targetDepthMeters > 0.3;
+      labelMesh.visible = deployed;
+      leaderLine.visible = deployed;
 
       // Telemetry beacon LED blinking pulse
       ledMat.color.setHex((Math.sin(time * 6.0) > 0.3) ? 0x10b981 : 0x047857);
 
       // Record trail points
-      if (Math.abs(sondeGroup.position.y - lastTrailY) > 0.65) {
+      if (!deployed && trailShown) {
+        // Back in its tube: the marks of the last cast are cleared.
+        trailMesh.count = 0;
+        trailIdx = 0;
+        trailShown = false;
+      }
+      // One mark every two metres of the cast.
+      if (deployed && Math.abs(sondeGroup.position.y - lastTrailY) > 2 * UNITS_PER_METRE) {
+        trailShown = true;
         lastTrailY = sondeGroup.position.y;
-        const item = trailItems[trailIdx];
-        item.mesh.position.set(sondeGroup.position.x, sondeGroup.position.y, sondeGroup.position.z);
-        item.mesh.visible = true;
-
-        const depthRatio = Math.min(1.0, Math.max(0, -sondeGroup.position.y / 40.0));
-        item.mat.color.setHSL(0.55 - depthRatio * 0.45, 0.95, 0.55);
-
+        _trailMatrix.makeTranslation(sondeGroup.position.x, sondeGroup.position.y, sondeGroup.position.z);
+        trailMesh.setMatrixAt(trailIdx, _trailMatrix);
+        const depthRatio = Math.min(1.0, Math.max(0, -sondeGroup.position.y / (CONFIG.MAX_DEPTH_METERS * UNITS_PER_METRE)));
+        _trailColor.setHSL(0.53 - depthRatio * 0.08, 0.5, 0.72 - depthRatio * 0.2);
+        trailMesh.setColorAt(trailIdx, _trailColor);
+        trailMesh.instanceMatrix.needsUpdate = true;
+        if (trailMesh.instanceColor) trailMesh.instanceColor.needsUpdate = true;
+        trailMesh.count = Math.min(maxTrailPoints, Math.max(trailMesh.count, trailIdx + 1));
         trailIdx = (trailIdx + 1) % maxTrailPoints;
       }
-
-      // Animate Conductivity Cell Centrifugal Pump Micro-Cavitation Effluent
-      const isProfiling = targetDepthMeters > 0.4;
-      pumpBubbles.forEach((pb, idx) => {
-        if (!isProfiling) {
-          pb.mesh.visible = false;
-          return;
-        }
-        pb.mesh.visible = true;
-        // Rising upwards from exhaust port
-        const cycle = (time * pb.baseSpeed + pb.offset) % 1.0;
-        pb.mesh.position.y = cycle * 0.85; // Rise up to 0.85m above exhaust port
-        pb.mesh.position.x = Math.sin(time * 4.0 + idx) * 0.025;
-        pb.mesh.position.z = Math.cos(time * 3.5 + idx) * 0.025;
-        // Fade out and expand as bubble rises
-        const bScale = (0.5 + cycle * 0.9);
-        pb.mesh.scale.setScalar(bScale);
-      });
     }
   };
 }

@@ -11,10 +11,10 @@ import { getPartById, getPartSpecs } from '../../constants/partsRegistry';
  * 4. Animated SVG Dashed Lines connecting selected part to connected hardware nodes
  * 5. Dynamic Hover Name Tag with glowing 3D-projected leader line
  */
-function MiniSparkline({ data = [], minVal = 0, maxVal = 50, color = '#38bdf8', unit = '', setpoint = null, cutoff = null }) {
+function MiniSparkline({ data = [], minVal = 0, maxVal = 50, color = '#9fd3e6', unit = '', setpoint = null, cutoff = null }) {
   if (!data || data.length < 2) {
     return (
-      <div style={{ height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#64748b', background: 'rgba(2, 6, 23, 0.45)', borderRadius: 6, marginBottom: 8 }}>
+      <div style={{ height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#64748b', background: 'rgba(6, 9, 13, 0.45)', borderRadius: 6, marginBottom: 8 }}>
         Awaiting Telemetry Stream...
       </div>
     );
@@ -41,7 +41,7 @@ function MiniSparkline({ data = [], minVal = 0, maxVal = 50, color = '#38bdf8', 
 
   return (
     <div style={{ position: 'relative', width: '100%', height: height, margin: '2px 0 8px 0' }}>
-      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} style={{ background: 'rgba(2, 6, 23, 0.5)', borderRadius: 6, border: '1px solid rgba(255,255,255,0.06)' }}>
+      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} style={{ background: 'rgba(6, 9, 13, 0.5)', borderRadius: 6, border: '1px solid rgba(255,255,255,0.06)' }}>
         {/* Setpoint Reference Line */}
         {setpointY !== null && setpointY >= pad && setpointY <= height - pad && (
           <g>
@@ -120,7 +120,7 @@ export default function PartInspector({
         }
 
         .network-dash-line {
-          stroke: #38bdf8;
+          stroke: #9fd3e6;
           stroke-width: 1.6;
           stroke-dasharray: 6, 6;
           opacity: 0.75;
@@ -137,10 +137,10 @@ export default function PartInspector({
         }
 
         .network-node-dot {
-          fill: #0ea5e9;
+          fill: #7fc0d8;
           stroke: #e0f2fe;
           stroke-width: 1.5;
-          filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.8));
+          filter: drop-shadow(0 0 6px rgba(159, 211, 230, 0.8));
           animation: pulseNodeDot 1.8s ease-in-out infinite;
         }
 
@@ -162,8 +162,8 @@ export default function PartInspector({
           background: rgba(4, 15, 30, 0.85);
           backdrop-filter: blur(20px);
           -webkit-backdrop-filter: blur(20px);
-          border: 1px solid rgba(56, 189, 248, 0.35);
-          box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 25px rgba(56, 189, 248, 0.15);
+          border: 1px solid rgba(159, 211, 230, 0.35);
+          box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 25px rgba(159, 211, 230, 0.15);
           border-radius: 12px;
           padding: 20px;
           color: #f1f5f9;
@@ -187,7 +187,7 @@ export default function PartInspector({
           align-items: flex-start;
           justify-content: space-between;
           gap: 12px;
-          border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+          border-bottom: 1px solid rgba(159, 211, 230, 0.18);
           padding-bottom: 14px;
           margin-bottom: 14px;
         }
@@ -199,11 +199,11 @@ export default function PartInspector({
           font-size: 10px;
           letter-spacing: 0.08em;
           text-transform: uppercase;
-          color: #38bdf8;
-          background: rgba(56, 189, 248, 0.12);
+          color: #9fd3e6;
+          background: rgba(159, 211, 230, 0.12);
           padding: 2px 8px;
           border-radius: 4px;
-          border: 1px solid rgba(56, 189, 248, 0.25);
+          border: 1px solid rgba(159, 211, 230, 0.25);
           font-weight: 600;
           margin-bottom: 6px;
         }
@@ -240,8 +240,8 @@ export default function PartInspector({
         }
 
         .hologram-role-box {
-          background: rgba(15, 23, 42, 0.6);
-          border-left: 3px solid #38bdf8;
+          background: rgba(18, 25, 34, 0.6);
+          border-left: 3px solid #9fd3e6;
           padding: 10px 12px;
           border-radius: 0 6px 6px 0;
           font-size: 12.5px;
@@ -268,7 +268,7 @@ export default function PartInspector({
           border-collapse: collapse;
           font-size: 12px;
           margin-bottom: 18px;
-          background: rgba(15, 23, 42, 0.4);
+          background: rgba(18, 25, 34, 0.4);
           border-radius: 6px;
           overflow: hidden;
           border: 1px solid rgba(255, 255, 255, 0.06);
@@ -285,7 +285,7 @@ export default function PartInspector({
         }
 
         .hologram-spec-key {
-          color: #7dd3fc;
+          color: #c9eaf5;
           font-weight: 500;
           width: 40%;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -320,8 +320,8 @@ export default function PartInspector({
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          background: rgba(56, 189, 248, 0.08);
-          border: 1px solid rgba(56, 189, 248, 0.25);
+          background: rgba(159, 211, 230, 0.08);
+          border: 1px solid rgba(159, 211, 230, 0.25);
           color: #e0f2fe;
           padding: 5px 10px;
           border-radius: 6px;
@@ -332,19 +332,19 @@ export default function PartInspector({
         }
 
         .connected-chip:hover {
-          background: rgba(56, 189, 248, 0.22);
-          border-color: #38bdf8;
+          background: rgba(159, 211, 230, 0.22);
+          border-color: #9fd3e6;
           color: #ffffff;
           transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(56, 189, 248, 0.25);
+          box-shadow: 0 4px 12px rgba(159, 211, 230, 0.25);
         }
 
         .connected-chip-dot {
           width: 6px;
           height: 6px;
           border-radius: 50%;
-          background: #38bdf8;
-          box-shadow: 0 0 6px #38bdf8;
+          background: #9fd3e6;
+          box-shadow: 0 0 6px #9fd3e6;
         }
 
         .hologram-footer {
@@ -383,9 +383,9 @@ export default function PartInspector({
         .hover-tag-badge {
           position: absolute;
           background: rgba(4, 15, 30, 0.88);
-          border: 1px solid rgba(56, 189, 248, 0.45);
+          border: 1px solid rgba(159, 211, 230, 0.45);
           backdrop-filter: blur(12px);
-          box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 14px rgba(56, 189, 248, 0.25);
+          box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 14px rgba(159, 211, 230, 0.25);
           padding: 8px 12px;
           border-radius: 6px;
           color: #ffffff;
@@ -403,7 +403,7 @@ export default function PartInspector({
           font-size: 9.5px;
           font-weight: 700;
           text-transform: uppercase;
-          color: #38bdf8;
+          color: #9fd3e6;
           letter-spacing: 0.05em;
           margin-bottom: 2px;
         }
@@ -424,7 +424,7 @@ export default function PartInspector({
         .heater-console {
           margin-bottom: 18px;
           background: rgba(8, 20, 38, 0.7);
-          border: 1px solid rgba(56, 189, 248, 0.25);
+          border: 1px solid rgba(159, 211, 230, 0.25);
           border-radius: 8px;
           padding: 12px;
           box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.5);
@@ -467,8 +467,8 @@ export default function PartInspector({
           justify-content: space-between;
           padding: 6px 10px;
           border-radius: 6px;
-          background: rgba(14, 165, 233, 0.12);
-          border: 1px solid rgba(56, 189, 248, 0.25);
+          background: rgba(127, 192, 216, 0.12);
+          border: 1px solid rgba(159, 211, 230, 0.25);
           font-size: 11px;
           font-weight: 600;
           color: #bae6fd;
@@ -525,7 +525,7 @@ export default function PartInspector({
         }
 
         .heater-metric-card {
-          background: rgba(15, 23, 42, 0.55);
+          background: rgba(18, 25, 34, 0.55);
           border: 1px solid rgba(255, 255, 255, 0.08);
           border-radius: 6px;
           padding: 6px 8px;
@@ -557,7 +557,7 @@ export default function PartInspector({
         /* Sliders */
         .heater-slider-group {
           margin-bottom: 12px;
-          background: rgba(15, 23, 42, 0.4);
+          background: rgba(18, 25, 34, 0.4);
           border-radius: 6px;
           padding: 8px;
           border: 1px solid rgba(255, 255, 255, 0.05);
@@ -584,13 +584,13 @@ export default function PartInspector({
           font-family: ui-monospace, monospace;
           font-variant-numeric: tabular-nums;
           font-weight: 700;
-          color: #38bdf8;
+          color: #9fd3e6;
         }
 
         .heater-slider-input {
           width: 100%;
           height: 4px;
-          accent-color: #38bdf8;
+          accent-color: #9fd3e6;
           cursor: pointer;
         }
 
@@ -612,9 +612,9 @@ export default function PartInspector({
         }
 
         .heater-quick-btn:hover {
-          background: rgba(56, 189, 248, 0.15);
+          background: rgba(159, 211, 230, 0.15);
           color: #e0f2fe;
-          border-color: rgba(56, 189, 248, 0.35);
+          border-color: rgba(159, 211, 230, 0.35);
         }
 
         /* Fault injection buttons */
@@ -642,8 +642,8 @@ export default function PartInspector({
         }
 
         .heater-fault-btn:hover {
-          background: rgba(56, 189, 248, 0.12);
-          border-color: rgba(56, 189, 248, 0.35);
+          background: rgba(159, 211, 230, 0.12);
+          border-color: rgba(159, 211, 230, 0.35);
           color: #f0f9ff;
         }
 
@@ -703,7 +703,7 @@ export default function PartInspector({
                   <text
                     x={node.x + 8}
                     y={node.y + 4}
-                    fill="#38bdf8"
+                    fill="#9fd3e6"
                     fontSize="10"
                     fontWeight="600"
                     fontFamily="ui-monospace, monospace"
@@ -726,17 +726,17 @@ export default function PartInspector({
                 cx={hoveredPart.screenX}
                 cy={hoveredPart.screenY}
                 r="3.5"
-                fill="#38bdf8"
+                fill="#9fd3e6"
                 stroke="#e0f2fe"
                 strokeWidth="1.5"
-                filter="drop-shadow(0 0 6px #38bdf8)"
+                filter="drop-shadow(0 0 6px #9fd3e6)"
               />
               <line
                 x1={hoveredPart.screenX}
                 y1={hoveredPart.screenY}
                 x2={hoveredPart.screenX + 25}
                 y2={hoveredPart.screenY - 20}
-                stroke="#38bdf8"
+                stroke="#9fd3e6"
                 strokeWidth="1.2"
                 strokeDasharray="3,3"
                 opacity="0.85"
@@ -750,7 +750,7 @@ export default function PartInspector({
               }}
             >
               <div className="hover-tag-header">
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#38bdf8', display: 'inline-block' }} />
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#9fd3e6', display: 'inline-block' }} />
                 {hoveredPart.group || 'Inspectable Hardware Node'}
               </div>
               <div className="hover-tag-name">{hoveredPart.name}</div>
@@ -765,7 +765,7 @@ export default function PartInspector({
             <div className="hologram-header">
               <div>
                 <span className="hologram-eyebrow">
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#38bdf8' }} />
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#9fd3e6' }} />
                   {selectedPart.group}
                 </span>
                 <h3 className="hologram-title">{selectedPart.name}</h3>
@@ -838,7 +838,7 @@ export default function PartInspector({
                 <div className="heater-metrics-grid">
                   <div className="heater-metric-card">
                     <div className="heater-metric-label">Heater Power (V²/R)</div>
-                    <div className="heater-metric-val" style={{ color: heaterState.powerWatts > 10 ? '#f59e0b' : '#38bdf8' }}>
+                    <div className="heater-metric-val" style={{ color: heaterState.powerWatts > 10 ? '#f59e0b' : '#9fd3e6' }}>
                       {heaterState.powerWatts.toFixed(2)} W
                     </div>
                     <div className="heater-metric-sub">
@@ -851,7 +851,7 @@ export default function PartInspector({
                     <div
                       className="heater-metric-val"
                       style={{
-                        color: heaterState.isTripped ? '#ef4444' : heaterState.temperature > 35 ? '#f97316' : (heaterState.temperature >= 3 && heaterState.temperature <= 5) ? '#10b981' : '#38bdf8'
+                        color: heaterState.isTripped ? '#ef4444' : heaterState.temperature > 35 ? '#f97316' : (heaterState.temperature >= 3 && heaterState.temperature <= 5) ? '#10b981' : '#9fd3e6'
                       }}
                     >
                       {heaterState.temperature > 0 ? '+' : ''}{heaterState.temperature.toFixed(1)} °C
@@ -886,13 +886,13 @@ export default function PartInspector({
                 <div style={{ marginBottom: 12 }}>
                   <div className="hologram-section-title" style={{ fontSize: '10px', marginBottom: 4 }}>
                     <span>Live Temperature Trend (1D Lumped ODE)</span>
-                    <span style={{ color: '#38bdf8', fontSize: '9px' }}>C_th=42 J/°C | R_th=22.5 °C/W</span>
+                    <span style={{ color: '#9fd3e6', fontSize: '9px' }}>C_th=42 J/°C | R_th=22.5 °C/W</span>
                   </div>
                   <MiniSparkline
                     data={heaterState.history?.temp || []}
                     minVal={-25}
                     maxVal={50}
-                    color={heaterState.isTripped ? '#ef4444' : heaterState.temperature > 35 ? '#f97316' : '#38bdf8'}
+                    color={heaterState.isTripped ? '#ef4444' : heaterState.temperature > 35 ? '#f97316' : '#9fd3e6'}
                     unit="°C"
                     setpoint={4.0}
                     cutoff={45.0}
@@ -1036,7 +1036,7 @@ export default function PartInspector({
             <div className="hologram-section-title">
               <span>Technical Specifications</span>
               {specData ? (
-                <span style={{ color: '#38bdf8', fontSize: '10px', textTransform: 'none' }}>
+                <span style={{ color: '#9fd3e6', fontSize: '10px', textTransform: 'none' }}>
                   {specData.badge || 'Verified Telemetry'}
                 </span>
               ) : (
@@ -1104,7 +1104,7 @@ export default function PartInspector({
               <span className="esc-hint">
                 Press <kbd className="esc-kbd">ESC</kbd> to exit inspect mode
               </span>
-              <span style={{ color: '#38bdf8', fontSize: '10px' }}>DH-SETU-6A</span>
+              <span style={{ color: '#9fd3e6', fontSize: '10px' }}>DH-SETU-6A</span>
             </div>
           </div>
         )}

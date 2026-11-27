@@ -1,50 +1,34 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  Anchor, Waves, Eye, Camera, Layers, Box, Cpu,
-  Radio, ChevronUp, ChevronDown, ChevronLeft, ChevronRight,
-  Lock, Unlock
+  Anchor, Waves, Eye, Layers, Box, Cpu, Radio, ChevronLeft, ChevronRight,
+  Crosshair, ArrowDownToLine, PackageOpen, CircleDot, LayoutGrid
 } from 'lucide-react';
 import { CONFIG } from '../../constants/config';
 
-// 8 mission perspectives grouped under 3 headers: SURFACE, SUBSEA, BIOLOGGER
-export const CAMERA_GROUPS = [
-  {
-    title: 'SURFACE',
-    cams: [
-      { id: 'wide', num: 1, label: 'Panoramic Vista', fullName: 'Panoramic Vista', icon: Layers },
-      { id: 'buoy', num: 2, label: 'Spar Buoy', fullName: 'Spar Buoy', icon: Anchor },
-      { id: 'electronics_a', num: 3, label: 'Antenna & Solar Mast', fullName: 'Antenna & Solar Mast', icon: Radio },
-      { id: 'electronics', num: 4, label: 'Avionics Bay & Battery Rack', fullName: 'Avionics Bay & Battery Rack', icon: Cpu }
-    ]
-  },
-  {
-    title: 'SUBSEA',
-    cams: [
-      { id: 'electronics_c', num: 5, label: 'Winch & Keel', fullName: 'Subsea Winch & Keel Mechanism', icon: Box },
-      { id: 'ctd', num: 6, label: 'CTD Profiler', fullName: 'CTD Profiler', icon: Waves },
-      { id: 'anchor', num: 8, label: 'Benthic Anchor', fullName: 'Benthic Anchor', icon: Anchor }
-    ]
-  },
-  {
-    title: 'BIOLOGGER',
-    cams: [
-      { id: 'seal', num: 7, label: 'Seal Pod (4x)', fullName: 'Seal Pod (4x)', icon: Eye }
-    ]
-  }
-];
-
-// Flat 8-cam navigation list in strict order 1-8
+// The eight views, in the order of their keys.
 export const ALL_CAMS = [
-  { id: 'wide', num: 1, label: 'Panoramic Vista', fullName: 'Panoramic Vista', icon: Layers, group: 'SURFACE' },
-  { id: 'buoy', num: 2, label: 'Spar Buoy', fullName: 'Spar Buoy', icon: Anchor, group: 'SURFACE' },
-  { id: 'electronics_a', num: 3, label: 'Antenna & Solar Mast', fullName: 'Antenna & Solar Mast', icon: Radio, group: 'SURFACE' },
-  { id: 'electronics', num: 4, label: 'Avionics Bay & Battery Rack', fullName: 'Avionics Bay & Battery Rack', icon: Cpu, group: 'SURFACE' },
-  { id: 'electronics_c', num: 5, label: 'Winch & Keel', fullName: 'Subsea Winch & Keel Mechanism', icon: Box, group: 'SUBSEA' },
-  { id: 'ctd', num: 6, label: 'CTD Profiler', fullName: 'CTD Profiler', icon: Waves, group: 'SUBSEA' },
-  { id: 'seal', num: 7, label: 'Seal Pod (4x)', fullName: 'Seal Pod (4x)', icon: Eye, group: 'BIOLOGGER' },
-  { id: 'anchor', num: 8, label: 'Benthic Anchor', fullName: 'Benthic Anchor', icon: Anchor, group: 'SUBSEA' }
+  { id: 'wide', num: 1, label: 'Wide', fullName: 'The buoy in its sea', icon: Layers, group: 'SURFACE' },
+  { id: 'buoy', num: 2, label: 'Buoy', fullName: 'Hull DHRUVA-H2.3 afloat', icon: CircleDot, group: 'SURFACE' },
+  { id: 'electronics_a', num: 3, label: 'Lid', fullName: 'Lid, solar panels and antenna cap', icon: Radio, group: 'SURFACE' },
+  { id: 'electronics', num: 4, label: 'Electronics', fullName: 'Electronics on the inspection table', icon: Cpu, group: 'SURFACE' },
+  { id: 'electronics_c', num: 5, label: 'Keel', fullName: 'Keel can, cradle tube and ring keel', icon: Box, group: 'SUBSEA' },
+  { id: 'ctd', num: 6, label: 'Pod', fullName: 'Profiling pod on its tether', icon: Waves, group: 'SUBSEA' },
+  { id: 'seal', num: 7, label: 'Seals', fullName: 'Weddell seals carrying the tag', icon: Eye, group: 'BIOLOGGER' },
+  { id: 'anchor', num: 8, label: 'Anchor', fullName: 'Mooring anchor on the sea floor', icon: Anchor, group: 'SUBSEA' }
 ];
 
+export const CAMERA_GROUPS = ['SURFACE', 'SUBSEA', 'BIOLOGGER'].map((title) => ({
+  title,
+  cams: ALL_CAMS.filter((cam) => cam.group === title)
+}));
+
+/**
+ * The strip along the bottom: what the instruments read, where the camera stands, what can be done.
+ *
+ *   left    line paid out, water temperature at the pod, the seal link (all simulated)
+ *   middle  the eight views, one press each (keys 1 to 8, [ and ] to step)
+ *   right   cast the pod, open the hull, keep the camera on the pod (key L)
+ */
 export default function UnifiedControlDeck({
   currentDepth,
   activeRegion,
@@ -54,293 +38,204 @@ export default function UnifiedControlDeck({
   isFollowingCTD,
   onDisengageCTD,
   onEngageCTD,
-  isMinimizedProp,
-  onToggleMinimize,
+  isAutoProfiling = false,
+  onToggleAutoProfile,
+  explodedView = false,
+  onToggleExploded,
   isTourRunning = false
 }) {
-  const [internalMinimized, setInternalMinimized] = useState(true);
-  const isMinimized = isTourRunning ? true : (isMinimizedProp !== undefined ? isMinimizedProp : internalMinimized);
+  // On a narrow screen the eight views fold into a sheet that opens above the strip.
+  const [sheetOpen, setSheetOpen] = useState(false);
 
-  const setIsMinimized = (val) => {
-    const nextVal = typeof val === 'function' ? val(isMinimized) : val;
-    if (onToggleMinimize) onToggleMinimize(nextVal);
-    setInternalMinimized(nextVal);
-  };
-
-  const collapseTimerRef = useRef(null);
-
-  // Hydrographic values (read-only telemetry calculation without modification)
   const hydro = activeRegion?.hydrography || {
     haloclineDepth: CONFIG.HALOCLINE_DEPTH_M,
     surfaceTemp: CONFIG.HALOCLINE_T_SURF,
     deepTemp: CONFIG.HALOCLINE_T_DEEP,
     transitionWidth: 12.0
   };
+  const mix = 1.0 / (1.0 + Math.exp(-(currentDepth - hydro.haloclineDepth) / (hydro.transitionWidth || 12.0)));
+  const waterTemp = hydro.surfaceTemp + mix * (hydro.deepTemp - hydro.surfaceTemp);
 
-  const sigmoid = (z, center, width) => 1.0 / (1.0 + Math.exp(-(z - center) / width));
-  const tFactor = sigmoid(currentDepth, hydro.haloclineDepth, hydro.transitionWidth || 12.0);
-  const currentTemp = hydro.surfaceTemp + tFactor * (hydro.deepTemp - hydro.surfaceTemp);
-
-  // Active camera index mapping
-  const currentCamIdx = Math.max(
+  const currentIndex = Math.max(
     0,
     ALL_CAMS.findIndex(
-      (c) =>
-        c.id === cameraPreset ||
-        (c.id === 'electronics' && cameraPreset === 'electronics_b')
+      (cam) =>
+        cam.id === cameraPreset ||
+        (cam.id === 'electronics' && (cameraPreset === 'electronics_b' || cameraPreset === 'exploded')) ||
+        (cam.id === 'electronics_a' && cameraPreset === 'opened')
     )
   );
-  const activeCam = ALL_CAMS[currentCamIdx] || ALL_CAMS[0];
+  const activeCam = ALL_CAMS[currentIndex];
 
-  const handleSelectCam = (camId, e) => {
+  const selectCam = (camId) => {
     onChangeCamera(camId);
     if (camId === 'ctd' && onEngageCTD) onEngageCTD();
-
-    // Requirement 4: Auto-collapse after ~600ms unless Shift is held
-    if (!e?.shiftKey) {
-      if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
-      collapseTimerRef.current = setTimeout(() => {
-        setIsMinimized(true);
-      }, 600);
-    }
+    setSheetOpen(false);
   };
-
-  const handlePrevCamera = (e) => {
-    if (e) e.stopPropagation();
-    const prevIdx = (currentCamIdx - 1 + ALL_CAMS.length) % ALL_CAMS.length;
-    const target = ALL_CAMS[prevIdx];
-    handleSelectCam(target.id, e);
-  };
-
-  const handleNextCamera = (e) => {
-    if (e) e.stopPropagation();
-    const nextIdx = (currentCamIdx + 1) % ALL_CAMS.length;
-    const target = ALL_CAMS[nextIdx];
-    handleSelectCam(target.id, e);
-  };
-
-  const handleToggleLock = (e) => {
-    if (e) e.stopPropagation();
+  const step = (direction) => selectCam(ALL_CAMS[(currentIndex + direction + ALL_CAMS.length) % ALL_CAMS.length].id);
+  const toggleFollow = () => {
     if (isFollowingCTD) {
       if (onDisengageCTD) onDisengageCTD();
-    } else {
-      if (onEngageCTD) onEngageCTD();
+    } else if (onEngageCTD) {
+      onEngageCTD();
     }
   };
+  const toggleHull = () => {
+    if (onToggleExploded) onToggleExploded(!explodedView);
+  };
 
-  // Requirement 5: Keyboard shortcuts: 1-8 jump, [ and ] step, L toggles lock, Esc collapses
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (
-        ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName) ||
-        e.target?.isContentEditable
-      ) {
-        return;
-      }
-
-      // Keys 1-8 jump to camera
-      const num = parseInt(e.key, 10);
-      if (!isNaN(num) && num >= 1 && num <= 8) {
-        const targetCam = ALL_CAMS[num - 1];
-        if (targetCam) {
-          e.preventDefault();
-          handleSelectCam(targetCam.id, e);
-        }
-        return;
-      }
-
-      // [ and ] step prev/next
-      if (e.key === '[') {
-        e.preventDefault();
-        handlePrevCamera(e);
-        return;
-      }
-      if (e.key === ']') {
-        e.preventDefault();
-        handleNextCamera(e);
-        return;
-      }
-
-      // L toggles lock camera
-      if (e.key === 'l' || e.key === 'L') {
-        e.preventDefault();
-        handleToggleLock(e);
-        return;
-      }
-
-      // Esc collapses deck
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setIsMinimized(true);
-        return;
+    const onKeyDown = (event) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) || event.target?.isContentEditable) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // Keys 1 to 7 are handled by the application; this strip adds the eighth view, the brackets and L.
+      if (event.key === '8') {
+        event.preventDefault();
+        selectCam('anchor');
+      } else if (event.key === '[') {
+        event.preventDefault();
+        step(-1);
+      } else if (event.key === ']') {
+        event.preventDefault();
+        step(1);
+      } else if (event.key === 'l' || event.key === 'L') {
+        event.preventDefault();
+        toggleFollow();
+      } else if (event.key === 'Escape') {
+        setSheetOpen(false);
       }
     };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentIndex, isFollowingCTD]);
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
-    };
-  }, [currentCamIdx, isFollowingCTD]);
+  if (isTourRunning) return null;
 
-  const CurrentCamIcon = activeCam.icon;
+  const ActiveIcon = activeCam.icon;
+  const sealUp = !!sealBreachData?.isBreaching;
 
   return (
-    <div
-      className={`unified-deck-wrapper ${isMinimized ? 'minimized' : 'expanded'} ${isTourRunning ? 'tour-mode' : ''}`}
-      role="region"
-      aria-label="Mission Perspectives and Telemetry Deck"
-    >
-      {/* 2. Expanded Bottom Sheet (capped at 220px, <= 25% viewport height on desktop) */}
-      {!isMinimized && (
-        <div
-          className="deck-bottom-sheet glass-panel"
-          role="region"
-          aria-label="Mission Perspectives Expanded View"
-        >
-          <div className="camera-groups-container">
-            {CAMERA_GROUPS.map((group) => (
-              <section key={group.title} className="camera-group-col" aria-label={`${group.title} Cameras`}>
-                <div className="camera-group-header">
-                  <span className="group-title">{group.title}</span>
-                  <span className="group-count">{group.cams.length}</span>
-                </div>
-                <div className="camera-group-grid">
-                  {group.cams.map((cam) => {
-                    const Icon = cam.icon;
-                    const isActive =
-                      cam.id === cameraPreset ||
-                      (cam.id === 'electronics' && cameraPreset === 'electronics_b');
-                    return (
-                      <button
-                        key={cam.id}
-                        type="button"
-                        className={`camera-card ${isActive ? 'active' : ''}`}
-                        onClick={(e) => handleSelectCam(cam.id, e)}
-                        title={`${cam.fullName} • Hold Shift to keep open`}
-                        aria-label={`CAM 0${cam.num}: ${cam.fullName}. Key [${cam.num}]`}
-                      >
-                        <div className="cam-card-meta">
-                          <span className="cam-num-badge">CAM 0{cam.num}</span>
-                          <span className="cam-key-hint">[{cam.num}]</span>
-                        </div>
-                        <div className="cam-card-body">
-                          <div className="cam-icon-box">
-                            <Icon
-                              size={14}
-                              className={isActive ? 'accent-cyan' : ''}
-                              fill={isActive ? 'currentColor' : 'none'}
-                              aria-hidden="true"
-                            />
-                          </div>
-                          <span className="cam-name-text">{cam.label}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
+    <div className="deck" role="region" aria-label="Readouts, views and controls">
+      {sheetOpen && (
+        <div className="deck-sheet" role="listbox" aria-label="Views">
+          {ALL_CAMS.map((cam) => {
+            const Icon = cam.icon;
+            return (
+              <button
+                key={cam.id}
+                type="button"
+                role="option"
+                aria-selected={cam.id === activeCam.id}
+                className={`deck-sheet-item ${cam.id === activeCam.id ? 'is-current' : ''}`}
+                onClick={() => selectCam(cam.id)}
+              >
+                <span className="deck-key">{cam.num}</span>
+                <Icon size={15} aria-hidden="true" />
+                <span className="deck-sheet-name">{cam.fullName}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* 1. Collapsed Slim Bar (Max height 56px, default view) */}
-      <div className="deck-slim-bar glass-panel">
-        {/* Left: 3 read-only telemetry chips (visually distinct, no hover affordance) */}
-        <div className="deck-telemetry-cluster" aria-label="Live Sensor Telemetry Readouts">
-          <div
-            className="telemetry-chip"
-            aria-label={`Winch depth ${currentDepth.toFixed(0)} meters`}
-          >
-            <Anchor size={12} className="chip-icon" aria-hidden="true" />
-            <span className="chip-label">Winch</span>
-            <span className="chip-val font-mono">{currentDepth.toFixed(0)}m</span>
+      <div className="deck-bar">
+        <div className="deck-readouts" aria-label="Readouts, simulated">
+          <div className="deck-readout" title="Tether paid out by the winch (simulated)">
+            <span className="deck-readout-label">Line out</span>
+            <span className="deck-readout-value">
+              {currentDepth.toFixed(0)}
+              <span className="deck-unit">m</span>
+            </span>
           </div>
-
-          <div
-            className="telemetry-chip"
-            aria-label={`CTD temperature ${currentTemp.toFixed(1)} degrees Celsius`}
-          >
-            <Waves size={12} className="chip-icon" aria-hidden="true" />
-            <span className="chip-label">CTD</span>
-            <span className="chip-val font-mono">{currentTemp.toFixed(1)}°C</span>
+          <div className="deck-readout" title="Water temperature at the depth of the pod (simulated)">
+            <span className="deck-readout-label">Water</span>
+            <span className="deck-readout-value">
+              {waterTemp.toFixed(1)}
+              <span className="deck-unit">°C</span>
+            </span>
           </div>
-
-          <div
-            className="telemetry-chip"
-            aria-label={`Weddell Seal Pod ${sealBreachData?.isBreaching ? 'Harvesting Burst Packet' : 'Acoustic Standby'}`}
-          >
-            <Radio
-              size={12}
-              className={`chip-icon ${sealBreachData?.isBreaching ? 'accent-green pulse-anim' : ''}`}
-              aria-hidden="true"
-            />
-            <span className="chip-label">Seal Pod</span>
-            {sealBreachData?.isBreaching && <span className="chip-pulse-dot" aria-hidden="true" />}
+          <div className={`deck-readout ${sealUp ? 'is-active' : ''}`} title="A tag can reach the buoy only while its seal is at the surface (simulated)">
+            <span className="deck-readout-label">Seal tag</span>
+            <span className="deck-readout-value deck-readout-text">{sealUp ? 'sending' : 'under water'}</span>
           </div>
         </div>
 
-        {/* Center: Prev / Current Cam / Next / Lock Camera */}
-        <div className="deck-nav-cluster">
-          <button
-            type="button"
-            className="deck-nav-btn"
-            onClick={handlePrevCamera}
-            aria-label="Previous Camera Angle [ [ ]"
-            title="Previous Camera ([)"
-          >
+        <nav className="deck-cams" aria-label="Views">
+          <button type="button" className="deck-step" onClick={() => step(-1)} title="Previous view ( [ )" aria-label="Previous view">
             <ChevronLeft size={16} aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            className="deck-current-cam-btn"
-            onClick={() => setIsMinimized((prev) => !prev)}
-            aria-label={`Current Camera: CAM 0${activeCam.num} ${activeCam.label}. Click to toggle perspectives`}
-            title={`CAM 0${activeCam.num}: ${activeCam.fullName} (${activeCam.group}) • Click to expand`}
-          >
-            <CurrentCamIcon size={14} className="current-cam-icon accent-cyan" aria-hidden="true" />
-            <span className="current-cam-text desktop-cam-name">CAM 0{activeCam.num}: {activeCam.label}</span>
-            <span className="current-cam-text mobile-cam-name">CAM 0{activeCam.num}</span>
-          </button>
+          <div className="deck-strip">
+            {ALL_CAMS.map((cam) => (
+              <button
+                key={cam.id}
+                type="button"
+                className={`deck-cam ${cam.id === activeCam.id ? 'is-current' : ''}`}
+                aria-current={cam.id === activeCam.id ? 'true' : undefined}
+                onClick={() => selectCam(cam.id)}
+                title={`${cam.fullName} (key ${cam.num})`}
+              >
+                <span className="deck-key">{cam.num}</span>
+                <span className="deck-cam-name">{cam.label}</span>
+              </button>
+            ))}
+          </div>
 
           <button
             type="button"
-            className="deck-nav-btn"
-            onClick={handleNextCamera}
-            aria-label="Next Camera Angle [ ] ]"
-            title="Next Camera (])"
+            className="deck-current"
+            onClick={() => setSheetOpen((open) => !open)}
+            aria-expanded={sheetOpen}
+            title={`${activeCam.fullName}. Press for all views.`}
           >
+            <ActiveIcon size={15} aria-hidden="true" />
+            <span className="deck-key">{activeCam.num}</span>
+            <span className="deck-cam-name">{activeCam.label}</span>
+            <LayoutGrid size={14} aria-hidden="true" />
+          </button>
+
+          <button type="button" className="deck-step" onClick={() => step(1)} title="Next view ( ] )" aria-label="Next view">
             <ChevronRight size={16} aria-hidden="true" />
           </button>
+        </nav>
 
+        <div className="deck-actions">
+          {onToggleAutoProfile && (
+            <button
+              type="button"
+              className={`deck-action ${isAutoProfiling ? 'is-on' : ''}`}
+              aria-pressed={isAutoProfiling}
+              onClick={() => {
+                onToggleAutoProfile();
+                if (!isAutoProfiling) selectCam('ctd');
+              }}
+              title={isAutoProfiling ? 'Stop the cast where it is' : 'Lower the pod to 200 m and bring it back, again and again'}
+            >
+              <ArrowDownToLine size={14} aria-hidden="true" />
+              <span>{isAutoProfiling ? 'Casting' : 'Cast'}</span>
+            </button>
+          )}
+          {onToggleExploded && (
+            <button
+              type="button"
+              className={`deck-action ${explodedView ? 'is-on' : ''}`}
+              aria-pressed={explodedView}
+              onClick={toggleHull}
+              title={explodedView ? 'Close the hull' : 'Lift the lid and the winch deck off the hull'}
+            >
+              <PackageOpen size={14} aria-hidden="true" />
+              <span>{explodedView ? 'Hull open' : 'Open hull'}</span>
+            </button>
+          )}
           <button
             type="button"
-            className={`deck-lock-camera-btn ${isFollowingCTD ? 'locked' : ''}`}
-            onClick={handleToggleLock}
-            aria-label={isFollowingCTD ? "Unlock Camera tracking [L]" : "Lock Camera to Target [L]"}
-            title={isFollowingCTD ? "Camera is Locked to Target. Press L to Unlock" : "Lock Camera to Target. Press L to Lock"}
+            className={`deck-action ${isFollowingCTD ? 'is-on' : ''}`}
+            aria-pressed={isFollowingCTD}
+            onClick={toggleFollow}
+            title={isFollowingCTD ? 'The camera stays on the pod. Press L to let go.' : 'Keep the camera on the pod ( L )'}
           >
-            {isFollowingCTD ? (
-              <Lock size={12} className="lock-icon accent-green" aria-hidden="true" />
-            ) : (
-              <Unlock size={12} className="lock-icon" aria-hidden="true" />
-            )}
-            <span className="lock-label desktop-only">{isFollowingCTD ? "LOCKED [L]" : "LOCK [L]"}</span>
-          </button>
-        </div>
-
-        {/* Right: Expand / Collapse Toggle */}
-        <div className="deck-toggle-cluster">
-          <button
-            type="button"
-            className="deck-expand-btn"
-            onClick={() => setIsMinimized((prev) => !prev)}
-            aria-label={isMinimized ? "Expand Mission Perspectives Deck" : "Collapse Mission Perspectives Deck"}
-            title={isMinimized ? "Expand Perspectives (Esc to close)" : "Collapse Perspectives (Esc)"}
-          >
-            {isMinimized ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+            <Crosshair size={14} aria-hidden="true" />
+            <span>{isFollowingCTD ? 'Following' : 'Follow pod'}</span>
           </button>
         </div>
       </div>

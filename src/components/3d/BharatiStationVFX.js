@@ -208,14 +208,11 @@ export function createBharatiStation(ocean) {
   stationGroup.add(idBand);
 
   // D. 180° Panoramic Observation Lounge with Warm Amber Interior Light
-  const windowGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x38bdf8,
-    transmission: 0.65,
-    opacity: 0.85,
-    transparent: true,
-    roughness: 0.1,
-    metalness: 0.1,
-    ior: 1.52
+  const windowGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x1b2a33,
+    roughness: 0.08,
+    metalness: 0.6,
+    envMapIntensity: 1.4
   });
   const windowGlass = new THREE.Mesh(new THREE.BoxGeometry(26, 1.8, 0.4), windowGlassMat);
   windowGlass.position.set(2.0, 15.2, 5.9);
@@ -227,10 +224,7 @@ export function createBharatiStation(ocean) {
   glowStrip.position.set(2.0, 15.6, 5.6);
   stationGroup.add(glowStrip);
 
-  // Point light casting warm glow on station deck
-  const interiorLight = new THREE.PointLight(0xfbbf24, 2.5, 35, 1.5);
-  interiorLight.position.set(2.0, 15.0, 4.5);
-  stationGroup.add(interiorLight);
+  // The lit windows are drawn as a bright strip; a lamp here would cost every surface in the scene.
 
   // ── EASTER EGG 3: Steaming Chai Thermos & Field Notebook in Observation Lounge ──
   const deskMesh = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.15, 1.2), new THREE.MeshStandardMaterial({ color: 0x78350f }));
@@ -553,15 +547,16 @@ export function createBharatiStation(ocean) {
       });
 
       if (shipGroup.visible) {
-        const shipH = ocean.getWaveHeight(shipGroup.position.x, shipGroup.position.z);
-        shipGroup.position.y = shipH * 0.45;
+        // This module is built in metres and stands in the scene 7.8125 times larger.
+        const shipH = ocean.getWaveHeight(shipGroup.position.x * 7.8125, shipGroup.position.z * 7.8125);
+        shipGroup.position.y = shipH * 0.02;
         shipGroup.rotation.z = Math.sin(time * 0.8) * 0.016;
         shipGroup.rotation.x = Math.cos(time * 0.6) * 0.012;
       }
 
       if (zodiacGroup.visible) {
-        const zH = ocean.getWaveHeight(zodiacGroup.position.x, zodiacGroup.position.z);
-        zodiacGroup.position.y = zH * 0.92;
+        const zH = ocean.getWaveHeight(zodiacGroup.position.x * 7.8125, zodiacGroup.position.z * 7.8125);
+        zodiacGroup.position.y = zH * 0.115;
         zodiacGroup.rotation.z = Math.sin(time * 1.5) * 0.038;
         zodiacGroup.rotation.x = Math.cos(time * 1.3) * 0.032;
       }

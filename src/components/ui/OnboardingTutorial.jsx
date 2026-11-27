@@ -123,17 +123,17 @@ export default function OnboardingTutorial({
     {
       id: 'buoy-physics',
       tag: 'MISSION 02 // WAVE HYDRODYNAMICS',
-      title: '6-DOF Spar Buoy & Sea Ice Damping',
+      title: '6-DOF Buoy & Sea Ice Damping',
       icon: Anchor,
       accent: 'amber',
-      objective: 'Switch camera to the surface spar buoy and observe 6-DOF Stokes drift stability amidst colliding pancake ice floes.',
-      actionLabel: 'Focus Spar Buoy (Cam 2)',
+      objective: 'Switch camera to the surface buoy and observe 6-DOF Stokes drift stability amidst colliding pancake ice floes.',
+      actionLabel: 'Focus Buoy (Cam 2)',
       onAction: () => {
         if (onChangeCamera) onChangeCamera('buoy');
       },
       statusText: cameraPreset === 'buoy'
         ? '✓ 6-DOF hydrodynamic tracking active — Metacentric ballast self-righting verified'
-        : 'Click the button or drag the 3D viewport to orbit around the spar buoy',
+        : 'Click the button or drag the 3D viewport to orbit around the buoy',
       isDone: cameraPreset === 'buoy'
     },
     {
@@ -236,7 +236,7 @@ export default function OnboardingTutorial({
           particleCount: 70,
           spread: 75,
           origin: { y: 0.65 },
-          colors: ['#38bdf8', '#10b981', '#f59e0b', '#a855f7']
+          colors: ['#9fd3e6', '#10b981', '#f59e0b', '#a855f7']
         });
       }
     } else {
@@ -259,7 +259,7 @@ export default function OnboardingTutorial({
       particleCount: 90,
       spread: 80,
       origin: { y: 0.6 },
-      colors: ['#38bdf8', '#10b981', '#f59e0b', '#a855f7']
+      colors: ['#9fd3e6', '#10b981', '#f59e0b', '#a855f7']
     });
 
     onClose();
@@ -279,7 +279,7 @@ export default function OnboardingTutorial({
       particleCount: 50,
       spread: 60,
       origin: { y: 0.7 },
-      colors: ['#38bdf8', '#10b981']
+      colors: ['#9fd3e6', '#10b981']
     });
 
     onClose();

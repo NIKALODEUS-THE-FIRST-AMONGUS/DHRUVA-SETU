@@ -58,7 +58,7 @@ export const HARDWARE_SPECS = {
     title: "Conformal Solar Photovoltaic Shell",
     badge: "Renewable Energy Harvest",
     costInr: 14200,
-    desc: "Curved marine-grade monocrystalline solar photovoltaic array conformally bonded to the spherical buoy dome with integrated MPPT buck charging.",
+    desc: "Curved marine-grade monocrystalline solar photovoltaic array laid on the conical lid of the hull, with integrated MPPT buck charging.",
     isSolarCalculator: true,
     specs: [
       { k: "Cell Efficiency", v: "23.2% SunPower Gen III Maxeon Back-Contact Cells" },

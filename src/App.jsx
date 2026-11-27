@@ -8,6 +8,8 @@ import TeamDetailsModal from './components/ui/TeamDetailsModal';
 import OnboardingTutorial from './components/ui/OnboardingTutorial';
 import { CONFIG } from './constants/config';
 import { POLAR_REGIONS, DEFAULT_REGION_ID } from './constants/polarRegions';
+import { currentModel } from './constants/currentModel';
+import { seasonFromSeed } from './components/3d/scenePresets';
 import { Sliders, X, Box, Cpu, Radio, Waves, Sun, Anchor, Play, Award, Sparkles, RotateCcw, HelpCircle } from 'lucide-react';
 import {
   createInitialHeaterState,
@@ -27,9 +29,10 @@ export default function App() {
     ? 'bharati_station'
     : ((initialAreaParam === 'prydz' || initialAreaParam === 'prydz_bay_miz') ? 'prydz_bay_miz' : DEFAULT_REGION_ID);
 
+  // A visitor who names no season gets the one drawn with the scene of this visit.
   const resolvedInitialSeason = ['summer', 'autumn', 'winter', 'spring'].includes(initialSeasonParam)
     ? initialSeasonParam
-    : 'summer';
+    : seasonFromSeed(currentModel.getSeed());
 
   const viewParamMap = {
     partb: 'electronics_b',
@@ -288,7 +291,8 @@ export default function App() {
     if (!isAutoProfiling) return;
     const interval = setInterval(() => {
       setCurrentDepth(prev => {
-        let next = prev + profileDirection * CONFIG.WINCH_SPEED_MS;
+        // The winch speed is in metres per second and this runs five times a second.
+        let next = prev + profileDirection * CONFIG.WINCH_SPEED_MS * 0.2;
         if (next >= CONFIG.MAX_DEPTH_METERS) {
           next = CONFIG.MAX_DEPTH_METERS;
           setProfileDirection(-1);
@@ -420,16 +424,13 @@ export default function App() {
       }
 
       // Quick Camera & Subsystem Part Shortcuts
-      if (key === '1') setCameraPreset('wide');
-      if (key === '2') setCameraPreset('buoy');
-      if (key === '3') setCameraPreset('electronics_a');
-      if (key === '4') setCameraPreset('electronics');
-      if (key === '5') setCameraPreset('electronics_c');
-      if (key === '6') setCameraPreset('ctd');
-      if (key === '7') setCameraPreset('seal');
-      if (key === 'a') setCameraPreset('electronics_a');
-      if (key === 'b') setCameraPreset('electronics');
-      if (key === 'c') setCameraPreset('electronics_c');
+      // A view chosen with a key goes the same way as one chosen with the mouse: it also closes the
+      // hull and lets the camera go from the pod. (Setting the view alone left both as they were.)
+      const viewOfKey = {
+        1: 'wide', 2: 'buoy', 3: 'electronics_a', 4: 'electronics', 5: 'electronics_c', 6: 'ctd', 7: 'seal',
+        a: 'electronics_a', b: 'electronics', c: 'electronics_c'
+      }[key];
+      if (viewOfKey && !e.ctrlKey && !e.metaKey && !e.altKey) handleCameraChange(viewOfKey);
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -471,7 +472,7 @@ export default function App() {
         else if (next <= 40) {
           setCameraPreset('buoy');
           setIsFollowingCTD(false);
-          setTourCaption("Phase 2/6 [21-40s]: Autonomous spar buoy in Southern Ocean current. 6-DOF Stokes drift, Kevlar catenary mooring & clump anchor stability.");
+          setTourCaption("Phase 2/6 [21-40s]: The buoy in the Southern Ocean current. 6-DOF Stokes drift, Kevlar catenary mooring & clump anchor stability.");
         }
         // Phase 3: 41 - 60s -> Internal Avionics Bay Inspection & ₹20K Student BOM
         else if (next <= 60) {
@@ -498,7 +499,7 @@ export default function App() {
           setCameraPreset('anchor');
           setIsFollowingCTD(false);
           setCurrentDepth(0);
-          setTourCaption("Phase 6/6 [101-120s]: Benthic seabed anchor & biofouled clump diagnostics. Antifouling para-aramid tether at -48m depth.");
+          setTourCaption("Phase 6/6 [101-120s]: Benthic seabed anchor & biofouled clump diagnostics. Antifouling para-aramid tether on the sea floor at 220 m.");
         }
 
         return next;
@@ -678,9 +679,9 @@ export default function App() {
               top: '80px',
               right: '24px',
               zIndex: 100,
-              background: 'linear-gradient(135deg, rgba(6, 40, 61, 0.95), rgba(15, 23, 42, 0.95))',
-              border: '1px solid rgba(56, 189, 248, 0.5)',
-              boxShadow: '0 8px 30px rgba(0,0,0,0.7), 0 0 20px rgba(56, 189, 248, 0.2)',
+              background: 'linear-gradient(135deg, rgba(14, 30, 40, 0.95), rgba(18, 25, 34, 0.95))',
+              border: '1px solid rgba(159, 211, 230, 0.5)',
+              boxShadow: '0 8px 30px rgba(0,0,0,0.7), 0 0 20px rgba(159, 211, 230, 0.2)',
               borderRadius: '8px',
               padding: '12px 18px',
               maxWidth: '380px',
@@ -692,7 +693,7 @@ export default function App() {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <span style={{ fontWeight: 700, color: '#38bdf8', letterSpacing: '0.04em' }}>
+              <span style={{ fontWeight: 700, color: '#9fd3e6', letterSpacing: '0.04em' }}>
                 BENTHIC DIVE LOGGED
               </span>
               <button
@@ -752,8 +753,9 @@ export default function App() {
           onChangeCamera={handleCameraChange}
           explodedView={explodedView}
           onToggleExploded={(exp) => {
+            // The hull opens where it floats; it is best seen from above the lid.
             setExplodedView(exp);
-            if (exp) setCameraPreset('exploded');
+            setCameraPreset(exp ? 'opened' : 'buoy');
           }}
           sealBreachData={sealBreachData}
           isFollowingCTD={isFollowingCTD}
@@ -867,9 +869,9 @@ export default function App() {
                           fontSize: '11px',
                           fontWeight: '600',
                           borderRadius: '4px',
-                          border: vfxSettings.quality === tier ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.1)',
-                          background: vfxSettings.quality === tier ? 'rgba(56, 189, 248, 0.18)' : 'rgba(15, 23, 42, 0.6)',
-                          color: vfxSettings.quality === tier ? '#38bdf8' : '#94a3b8',
+                          border: vfxSettings.quality === tier ? '1px solid #9fd3e6' : '1px solid rgba(255,255,255,0.1)',
+                          background: vfxSettings.quality === tier ? 'rgba(159, 211, 230, 0.18)' : 'rgba(18, 25, 34, 0.6)',
+                          color: vfxSettings.quality === tier ? '#9fd3e6' : '#94a3b8',
                           cursor: 'pointer',
                           textTransform: 'uppercase'
                         }}
@@ -898,7 +900,7 @@ export default function App() {
                           fontWeight: '600',
                           borderRadius: '4px',
                           border: (vfxSettings.toneMapping || 'aces') === tm ? '1px solid #f59e0b' : '1px solid rgba(255,255,255,0.1)',
-                          background: (vfxSettings.toneMapping || 'aces') === tm ? 'rgba(245, 158, 11, 0.18)' : 'rgba(15, 23, 42, 0.6)',
+                          background: (vfxSettings.toneMapping || 'aces') === tm ? 'rgba(245, 158, 11, 0.18)' : 'rgba(18, 25, 34, 0.6)',
                           color: (vfxSettings.toneMapping || 'aces') === tm ? '#f59e0b' : '#94a3b8',
                           cursor: 'pointer',
                           textTransform: 'uppercase'
@@ -909,33 +911,6 @@ export default function App() {
                     ))}
                   </div>
                 </div>
-
-                {/* Atmospheric Bloom */}
-                <label className="sidebar-toggle-row">
-                  <span>Emissive Bloom Halo</span>
-                  <input
-                    type="checkbox"
-                    checked={vfxSettings.bloom}
-                    onChange={() => setVfxSettings({ ...vfxSettings, bloom: !vfxSettings.bloom })}
-                  />
-                </label>
-                {vfxSettings.bloom && (
-                  <div className="sidebar-slider-item">
-                    <div className="sidebar-slider-header">
-                      <span>Bloom Luminance</span>
-                      <span className="mono-readout">{vfxSettings.bloomStrength.toFixed(2)}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.1"
-                      max="1.0"
-                      step="0.05"
-                      value={vfxSettings.bloomStrength}
-                      onChange={(e) => setVfxSettings({ ...vfxSettings, bloomStrength: parseFloat(e.target.value) })}
-                      className="sidebar-slider"
-                    />
-                  </div>
-                )}
 
                 {/* Optical Vignette & Film Grain */}
                 <label className="sidebar-toggle-row">

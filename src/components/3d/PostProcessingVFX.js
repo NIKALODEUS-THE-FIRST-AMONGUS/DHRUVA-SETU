@@ -1,262 +1,199 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 
 /**
- * Cinematic Master Post-Processing Shader (Cooke / Panavision Anamorphic Inspired)
- * - Radial Chromatic Aberration (peripheral wavelength dispersion r^2)
- * - High-Dynamic-Range Polar Ocean Color Grading (icy navy shadows, glacial cyan midtones, low-sun gold highlights)
- * - Subsea Optical Turbidity & Beer-Lambert Depth Color Absorption (when camera is submerged)
- * - Physical Polar Sea-Spray Water Droplets on Lens (Fresnel ring refraction & gravity teardrop elongation)
- * - Optical Telephoto Lens Barrel Vignette
- * - 35mm Analog Micro-Film Grain & Spatio-Temporal Dither (eliminates 8-bit quantization banding)
+ * The finish of the picture.
+ *
+ * The scene is drawn once, straight to the screen. Tone mapping is done by the renderer; the vignette
+ * and the film grain are two layers of CSS above the canvas, which cost the graphics chip nothing.
+ * There is no bloom pass and no second full-screen pass: on integrated graphics those took more time
+ * than the scene itself.
+ *
+ * The object keeps the names the rest of the application calls (`composer.render`, `setQualityTier`,
+ * `setBloomEnabled` and so on), so the settings panel works as before.
  */
-const CineMasterPostShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    u_time: { value: 0.0 },
-    u_vignetteDarkness: { value: 0.24 },
-    u_vignetteOffset: { value: 0.92 },
-    u_grainStrength: { value: 0.016 },
-    u_dropletIntensity: { value: 0.0 },
-    u_chromaticAberration: { value: 0.0022 },
-    u_underwaterFactor: { value: 0.0 },
-    u_exposure: { value: 1.0 },
-    u_contrast: { value: 1.06 }
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform float u_time;
-    uniform float u_vignetteDarkness;
-    uniform float u_vignetteOffset;
-    uniform float u_grainStrength;
-    uniform float u_dropletIntensity;
-    uniform float u_chromaticAberration;
-    uniform float u_underwaterFactor;
-    uniform float u_exposure;
-    uniform float u_contrast;
-    varying vec2 vUv;
 
-    // High frequency spatio-temporal hash
-    float hash21(vec2 p) {
-      p = fract(p * vec2(234.34, 435.345));
-      p += dot(p, p + 34.23);
-      return fract(p.x * p.y);
-    }
+// Most pixels a quality tier may draw per CSS pixel. Higher than this the eye gains nothing here.
+const PIXEL_RATIO_LIMIT = { low: 1.0, medium: 1.25, high: 1.5 };
 
-    void main() {
-      vec2 uv = vUv;
+function buildGrainImage(size = 128) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(size, size);
+  for (let i = 0; i < image.data.length; i += 4) {
+    // A speck is either lighter or darker than the picture, and mostly faint: on average the
+    // picture keeps its brightness.
+    const draw = Math.random();
+    const value = draw > 0.5 ? 255 : 0;
+    image.data[i] = value;
+    image.data[i + 1] = value;
+    image.data[i + 2] = value;
+    image.data[i + 3] = Math.floor(Math.abs(draw - 0.5) * 2 * 9);
+  }
+  context.putImageData(image, 0, 0);
+  return canvas.toDataURL('image/png');
+}
 
-      // 1. Physical Sea-Spray Lens Droplets (with refraction & Fresnel ring)
-      if (u_dropletIntensity > 0.01) {
-        vec2 dUv = uv * vec2(18.0, 10.125);
-        vec2 gridId = floor(dUv);
-        vec2 gridFract = fract(dUv) - 0.5;
-
-        float dropHash = hash21(gridId + vec2(7.13, 13.91));
-        float edgeDist = length(uv - 0.5);
-
-        // Clustered predominantly towards peripheral lens regions to keep center target unobstructed
-        if (dropHash > 0.74 && edgeDist > 0.22) {
-          float dropRadius = 0.10 + fract(dropHash * 37.1) * 0.18;
-          // Slight teardrop gravity sag
-          vec2 dropCenter = gridFract + vec2(0.0, 0.04 * (1.0 - dropRadius));
-          float d = length(dropCenter);
-
-          if (d < dropRadius) {
-            float dropNormal = sqrt(max(0.0, 1.0 - (d / dropRadius) * (d / dropRadius)));
-            vec2 refractOffset = -dropCenter * dropNormal * 0.028 * u_dropletIntensity;
-            uv = clamp(uv + refractOffset, 0.0, 1.0);
-          }
-        }
-      }
-
-      // 2. Radial Chromatic Aberration (Anamorphic peripheral dispersion)
-      vec2 centerOffset = uv - 0.5;
-      float r2 = dot(centerOffset, centerOffset);
-      vec2 caDisp = centerOffset * r2 * u_chromaticAberration;
-
-      float r = texture2D(tDiffuse, uv + caDisp).r;
-      float g = texture2D(tDiffuse, uv).g;
-      float b = texture2D(tDiffuse, uv - caDisp).b;
-      vec3 color = vec3(r, g, b) * u_exposure;
-
-      // 3. Subsea Optical Turbidity & Beer-Lambert Depth Color Absorption (Underwater)
-      if (u_underwaterFactor > 0.01) {
-        // Seawater selectively absorbs red wavelengths 3.5x faster than green and blue
-        vec3 waterAbsorption = vec3(0.58, 0.88, 1.04);
-        vec3 subseaAmbientScattering = vec3(0.008, 0.026, 0.052);
-        color = mix(color, color * waterAbsorption + subseaAmbientScattering, u_underwaterFactor * 0.42);
-      }
-
-      // 4. Cinematic Polar Color Grading (Split-Toning & S-Curve Contrast)
-      // Filmic S-curve contrast around midpoint 0.42
-      color = (color - 0.42) * u_contrast + 0.42;
-
-      // Split-toning: Deep icy navy shadows & low-sun golden rim highlights
-      float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
-      vec3 shadowGrade = vec3(0.012, 0.038, 0.075); // Polar abyssal navy
-      vec3 highlightGrade = vec3(1.035, 1.010, 0.965); // Warm golden low-sun lift
-      color = mix(color + shadowGrade * (1.0 - smoothstep(0.0, 0.45, lum)), color * highlightGrade, smoothstep(0.55, 1.0, lum));
-
-      // 5. Natural Telephoto Lens Optical Vignette
-      vec2 coord = (vUv - 0.5) * vec2(u_vignetteOffset);
-      float dist = length(coord);
-      float vignette = smoothstep(0.86, 0.22, dist * (1.0 + u_vignetteDarkness));
-      // Subtle cool blue cast in extreme peripheral corners
-      color = mix(color * (1.0 - u_vignetteDarkness) * vec3(0.92, 0.96, 1.02), color, vignette);
-
-      // 6. High-Frequency Analog 35mm Micro-Film Grain & Dither
-      float grain = (hash21(vUv * 640.0 + fract(u_time * 0.001)) - 0.5) * u_grainStrength;
-      color += grain;
-
-      gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
-    }
-  `
-};
-
-/**
- * VFX Post-Processing Pipeline
- * - ACES Filmic Tone Mapping with calibrated dynamic range
- * - Multi-scale Unreal Bloom for atmospheric polar sky, sun specular road, and telemetry beacons
- * - Cine Master Composite (Chromatic Aberration, Polar Color Grade, Lens Droplets, Vignette, Film Dither)
- * - Fast Approximate Anti-Aliasing (FXAA)
- * - Dynamic performance tier scaling (Low / Medium / High)
- */
-export function setupPostProcessing(renderer, scene, camera, width, height) {
-  // sRGB output color space & ACES Filmic Tone Mapping
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
+export function setupPostProcessing(renderer, scene, camera) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.96; // Calibrated for high-latitude polar sunlight
+  renderer.toneMappingExposure = 0.9;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  const renderPass = new RenderPass(scene, camera);
+  // The two layers of the lens. They never take a click and never change size with the scene.
+  const host = renderer.domElement.parentElement;
+  const vignette = document.createElement('div');
+  vignette.className = 'lens-vignette';
+  const grain = document.createElement('div');
+  grain.className = 'lens-grain';
+  grain.style.backgroundImage = `url(${buildGrainImage()})`;
+  if (host) {
+    host.appendChild(vignette);
+    host.appendChild(grain);
+  }
 
-  // Unreal Bloom Pass (calibrated threshold so only genuine emitters and specular diamonds bloom)
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(width, height),
-    0.30, // Calibrated cinematic strength (clean, high-tech glow without blinding blowout)
-    0.35, // Organic, soft diffusion radius
-    0.94  // Precision threshold: only genuine specular glints, laser downlink, and status LEDs bloom
-  );
+  let tier = 'high';
+  let sceneExposure = 0.9;
+  let toneMappingGain = 1.0;
+  let underwater = 0;
 
-  // Cine Master Post Composite Pass
-  const masterPostPass = new ShaderPass(CineMasterPostShader);
+  // Share of the tier's pixels that is drawn. It goes down when the machine has been slow for a
+  // second and a half, and is tried one step up again after a calm spell; an attempt that fails
+  // doubles the wait before the next one, so the picture does not pump between two sizes.
+  const LEAST_SHARE = 0.7;
+  let drawShare = 1.0;
+  let slowFrames = 0;
+  let calmFrames = 0;
+  let framesSinceRaise = 100000;
+  let calmNeeded = 300;
+  let frameAverage = 16.7;
+  // After a step down: what the frame time was before it, and when to judge whether it helped.
+  let averageBeforeStep = 0;
+  let judgeIn = 0;
+  let holdFrames = 0;
 
-  // FXAA Anti-Aliasing Pass
-  const fxaaPass = new ShaderPass(FXAAShader);
-  const pr = renderer.getPixelRatio();
-  fxaaPass.material.uniforms['resolution'].value.x = 1 / (width * pr);
-  fxaaPass.material.uniforms['resolution'].value.y = 1 / (height * pr);
+  function applyPixelRatio() {
+    const limit = PIXEL_RATIO_LIMIT[tier] || PIXEL_RATIO_LIMIT.high;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit) * drawShare);
+  }
+  applyPixelRatio();
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(renderPass);
-  composer.addPass(bloomPass);
-  composer.addPass(masterPostPass);
-  composer.addPass(fxaaPass);
+  function resizeToCanvas() {
+    const size = renderer.getSize(new THREE.Vector2());
+    renderer.setSize(size.x, size.y);
+  }
+
+  function applyExposure() {
+    renderer.toneMappingExposure = sceneExposure * toneMappingGain;
+  }
 
   return {
-    composer,
-    bloomPass,
-    masterPostPass,
-    fxaaPass,
-    update: (time, cameraY = 1.0, preset = 'wide') => {
-      masterPostPass.material.uniforms['u_time'].value = time;
+    composer: {
+      render: () => renderer.render(scene, camera),
+    },
 
-      // 1. Water droplets on lens: dynamic when camera is near surface / waterline
-      const isNearWaterline = cameraY > -0.25 && cameraY < 2.2;
-      const isInspecting = preset && preset.startsWith('electronics');
-      const targetDropletIntensity = (isNearWaterline && !isInspecting) ? 0.75 : 0.0;
-      const curDroplet = masterPostPass.material.uniforms['u_dropletIntensity'].value;
-      masterPostPass.material.uniforms['u_dropletIntensity'].value += (targetDropletIntensity - curDroplet) * 0.08;
+    update: (time, cameraY = 1.0) => {
+      // Under the surface the corners close in a little, as they do behind a dive mask.
+      const target = cameraY < -0.1 ? 1 : 0;
+      underwater += (target - underwater) * 0.1;
+      vignette.style.opacity = String(0.85 + 0.15 * underwater);
+    },
 
-      // 2. Subsea underwater depth factor
-      const targetUnderwater = cameraY < -0.15 ? Math.min(1.0, (-cameraY - 0.15) / 4.0) : 0.0;
-      const curUnderwater = masterPostPass.material.uniforms['u_underwaterFactor'].value;
-      masterPostPass.material.uniforms['u_underwaterFactor'].value += (targetUnderwater - curUnderwater) * 0.12;
+    setSize: () => {
+      applyPixelRatio();
+    },
 
-      // 3. Inspection mode framing (clean studio clarity vs. cinematic anamorphic)
-      const targetCA = isInspecting ? 0.0006 : 0.0022;
-      const curCA = masterPostPass.material.uniforms['u_chromaticAberration'].value;
-      masterPostPass.material.uniforms['u_chromaticAberration'].value += (targetCA - curCA) * 0.10;
+    /** Exposure asked for by the scene of the day (scenePresets.js). */
+    setExposure: (value) => {
+      sceneExposure = value;
+      applyExposure();
     },
-    setSize: (w, h) => {
-      composer.setSize(w, h);
-      bloomPass.resolution.set(w, h);
-      const currentPr = renderer.getPixelRatio();
-      fxaaPass.material.uniforms['resolution'].value.x = 1 / (w * currentPr);
-      fxaaPass.material.uniforms['resolution'].value.y = 1 / (h * currentPr);
-    },
-    setBloomEnabled: (enabled) => {
-      bloomPass.enabled = enabled;
-    },
-    setBloomStrength: (strength) => {
-      bloomPass.strength = strength;
-    },
+
+    setBloomEnabled: () => {},
+    setBloomStrength: () => {},
+
     setVignetteGrainEnabled: (enabled) => {
-      masterPostPass.enabled = enabled;
+      vignette.style.display = enabled ? '' : 'none';
+      grain.style.display = enabled ? '' : 'none';
     },
+
     setToneMapping: (type = 'aces') => {
       if (type === 'agx' && THREE.AgXToneMapping !== undefined) {
         renderer.toneMapping = THREE.AgXToneMapping;
-        renderer.toneMappingExposure = 0.92;
+        // AgX keeps more of the highlights, so it needs a little more light to sit at the same level.
+        toneMappingGain = 1.22;
       } else {
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 0.96;
+        toneMappingGain = 1.0;
+      }
+      applyExposure();
+    },
+
+    setQualityTier: (nextTier) => {
+      tier = PIXEL_RATIO_LIMIT[nextTier] ? nextTier : 'high';
+      drawShare = 1.0;
+      slowFrames = 0;
+      calmFrames = 0;
+      calmNeeded = 300;
+      applyPixelRatio();
+      resizeToCanvas();
+    },
+
+    /** Called every frame with the time the last frame took, in milliseconds. */
+    adapt: (frameMs) => {
+      frameAverage += (Math.min(frameMs, 100) - frameAverage) * 0.05;
+      framesSinceRaise++;
+      if (frameAverage > 21) {
+        slowFrames++;
+        calmFrames = 0;
+      } else {
+        slowFrames = Math.max(0, slowFrames - 2);
+        calmFrames = frameAverage < 17.6 ? calmFrames + 1 : 0;
+      }
+
+      if (holdFrames > 0) holdFrames--;
+      if (judgeIn > 0) {
+        judgeIn--;
+        if (judgeIn === 0 && frameAverage > averageBeforeStep - 1.5) {
+          // Fewer pixels did not make it faster: the pixels were not what was slow (a busy
+          // machine, another program on the graphics chip). Give them back and leave it be.
+          drawShare = Math.min(1, drawShare + 0.1);
+          holdFrames = 1800;
+          slowFrames = 0;
+          applyPixelRatio();
+          resizeToCanvas();
+          return;
+        }
+      }
+
+      if (slowFrames > 90 && drawShare > LEAST_SHARE + 0.01 && holdFrames === 0 && judgeIn === 0) {
+        // Slow right after a step up: that step was too much, wait longer before trying it again.
+        if (framesSinceRaise < 300) calmNeeded = Math.min(calmNeeded * 2, 7200);
+        averageBeforeStep = frameAverage;
+        judgeIn = 150;
+        drawShare = Math.max(LEAST_SHARE, drawShare - 0.1);
+        slowFrames = 0;
+        calmFrames = 0;
+        applyPixelRatio();
+        resizeToCanvas();
+      } else if (calmFrames > calmNeeded && drawShare < 0.999) {
+        drawShare = Math.min(1, drawShare + 0.1);
+        calmFrames = 0;
+        slowFrames = 0;
+        framesSinceRaise = 0;
+        applyPixelRatio();
+        resizeToCanvas();
       }
     },
-    setQualityTier: (tier) => {
-      switch (tier) {
-        case 'low':
-          bloomPass.enabled = false;
-          masterPostPass.material.uniforms['u_chromaticAberration'].value = 0.0;
-          masterPostPass.material.uniforms['u_grainStrength'].value = 0.008;
-          fxaaPass.enabled = false;
-          renderer.setPixelRatio(1.0);
-          break;
-        case 'medium':
-          bloomPass.enabled = true;
-          bloomPass.strength = 0.20;
-          masterPostPass.material.uniforms['u_chromaticAberration'].value = 0.0012;
-          masterPostPass.material.uniforms['u_grainStrength'].value = 0.012;
-          fxaaPass.enabled = true;
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-          break;
-        case 'high':
-        default:
-          bloomPass.enabled = true;
-          bloomPass.strength = 0.30;
-          masterPostPass.material.uniforms['u_chromaticAberration'].value = 0.0022;
-          masterPostPass.material.uniforms['u_grainStrength'].value = 0.016;
-          fxaaPass.enabled = true;
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
-          break;
-      }
-    },
+
+    getDrawShare: () => drawShare,
+    getFrameAverage: () => frameAverage,
+
+    getQualityTier: () => tier,
+
     dispose: () => {
-      if (composer.renderTarget1) composer.renderTarget1.dispose();
-      if (composer.renderTarget2) composer.renderTarget2.dispose();
-      if (bloomPass.renderTargetsHorizontal) {
-        bloomPass.renderTargetsHorizontal.forEach(rt => rt.dispose());
-      }
-      if (bloomPass.renderTargetsVertical) {
-        bloomPass.renderTargetsVertical.forEach(rt => rt.dispose());
-      }
-      if (masterPostPass && masterPostPass.material) {
-        masterPostPass.material.dispose();
-      }
-      if (fxaaPass && fxaaPass.material) {
-        fxaaPass.material.dispose();
-      }
-    }
+      vignette.remove();
+      grain.remove();
+    },
   };
 }

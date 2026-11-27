@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { CONFIG } from '../../constants/config';
-import { generateHDPEBumpMap, generateSolarCellTexture, generateBrushedMetalMap, generatePCBTexture, generateBenthicBiofoulingMap, generateHeatingPadTexture, generateRimeIceTexture } from './ProceduralTextures';
+import { generateBrushedMetalMap, generatePCBTexture, generateBenthicBiofoulingMap, generateHeatingPadTexture } from './ProceduralTextures';
+import { buildDhruvaHull } from './DhruvaHullVFX';
+import { SEABED_Y } from './sceneScale';
 
 /**
- * Photorealistic Autonomous Polar Ocean Buoy (Layer 1) & Nodal Centre Hardware Bay
- * Features:
- * 1. Damped 6-DOF Inertial Spar Buoy Hydrodynamics (realistic mass-spring-damper heave & roll)
- * 2. IP68 Optical Acrylic Inspection Cutaway into the Electronics Payload Bay
- * 3. Custom FR4 Navy PCB Motherboard with Gold ENIG Traces & Silkscreen (SIH 26065)
- * 4. ESP32-S3 SoC with Metal RF Can & Animated Telemetry Status LEDs (SYS_OK, LORA_TX, CTD_RX)
- * 5. LoRa SX1278 (433MHz) Transceiver with Gold SMA Connector & Copper Helical Antenna
- * 6. 4S2P LiFePO4 Battery Bank with BMS Harness & MPPT Solar Charger with Toroidal Inductor
- * 7. NEMA-17 Winch Stepper Motor with Planetary Gearbox & Optical Slip Ring
+ * The buoy: hull DHRUVA-H2.3 afloat, its mooring, and the electronics shown on the inspection table.
+ *
+ * The hull, lid, solar panels, cap, cradle tube, winch and ring keel are built in DhruvaHullVFX.js
+ * from the sizes of the Fusion model. This file hangs them on the groups the scene shows and hides,
+ * moves the hull on the water, and keeps the electronics bay of the inspection view (Part B), which
+ * is drawn apart from the hull and shown only there.
+ *
+ * The origin of the buoy is on its axis at the waterline.
  */
 export function createAutonomousBuoy() {
   const buoyRoot = new THREE.Group();
@@ -24,326 +24,16 @@ export function createAutonomousBuoy() {
   const winchGroup = new THREE.Group();
   const keelGroup = new THREE.Group();
 
-  // Procedural PBR Textures
-  const hdpeBump = generateHDPEBumpMap();
-  const solarTex = generateSolarCellTexture();
+  const hull = buildDhruvaHull({ hullGroup, solarGroup, mastGroup, winchGroup, keelGroup });
+  const drumMesh = hull.drumMesh;
+
+  // Textures of the electronics bay
   const brushedMetal = generateBrushedMetalMap();
   const pcbTex = generatePCBTexture();
   const heatingPadTex = generateHeatingPadTexture();
 
   // ════════════════════════════════════════════════════════════════════════
-  // 1. SPHERICAL HDPE HULL WITH IP68 ACRYLIC INSPECTION CUTAWAY
-  // ════════════════════════════════════════════════════════════════════════
-  const hullMat = new THREE.MeshPhysicalMaterial({
-    color: 0xea580c, // UV-stabilized Safety Marine Orange HDPE
-    roughness: 0.28,
-    metalness: 0.02,
-    bumpMap: hdpeBump,
-    bumpScale: 0.007,
-    clearcoat: 0.70, // Wet marine rotomolded polymer gloss
-    clearcoatRoughness: 0.15,
-    sheen: 0.35, // Subsurface light scattering through 15mm polymer shell
-    sheenColor: 0xf97316
-  });
-
-  // Main hull hemisphere (Rear & sides, leaving front +Z open for inspection window)
-  const hullBackGeo = new THREE.SphereGeometry(CONFIG.BUOY_RADIUS_3D, 48, 32, 0.80 * Math.PI, 1.40 * Math.PI, Math.PI * 0.32, Math.PI * 0.26);
-  const hullBackMesh = new THREE.Mesh(hullBackGeo, hullMat);
-  hullBackMesh.name = "hull_back";
-  hullBackMesh.userData.partId = "hull";
-  hullBackMesh.castShadow = true;
-  hullBackMesh.receiveShadow = true;
-  hullGroup.add(hullBackMesh);
-
-  // Inner hull liner / avionics rear compartment (dark aerospace graphite interior, cleanly contoured inside hull)
-  const innerHullGeo = new THREE.SphereGeometry(
-    CONFIG.BUOY_RADIUS_3D * 0.985,
-    48,
-    32,
-    0.80 * Math.PI,
-    1.40 * Math.PI,
-    Math.PI * 0.32,
-    Math.PI * 0.26
-  );
-  const innerHullMat = new THREE.MeshStandardMaterial({
-    color: 0x0b1120, // Matte aerospace deep graphite
-    roughness: 0.92,
-    metalness: 0.20,
-    bumpMap: brushedMetal,
-    bumpScale: 0.005,
-    side: THREE.BackSide
-  });
-  const innerHullMesh = new THREE.Mesh(innerHullGeo, innerHullMat);
-  innerHullMesh.name = "inner_hull_liner";
-  hullGroup.add(innerHullMesh);
-
-  // Bottom hull cap
-  const hullBottomGeo = new THREE.SphereGeometry(CONFIG.BUOY_RADIUS_3D, 48, 16, 0, Math.PI * 2, Math.PI * 0.58, Math.PI * 0.42);
-  const hullBottomMesh = new THREE.Mesh(hullBottomGeo, hullMat);
-  hullBottomMesh.name = "hull_bottom";
-  hullBottomMesh.userData.partId = "hull";
-  hullGroup.add(hullBottomMesh);
-
-  // Top collar rim
-  const hullTopGeo = new THREE.SphereGeometry(CONFIG.BUOY_RADIUS_3D, 48, 16, 0, Math.PI * 2, 0, Math.PI * 0.32);
-  const hullTopMesh = new THREE.Mesh(hullTopGeo, hullMat);
-  hullTopMesh.name = "hull_top";
-  hullTopMesh.userData.partId = "hull";
-  hullGroup.add(hullTopMesh);
-
-  // IP68 Clear Optical Acrylic Inspection Window (Centered symmetrically on front +Z face)
-  // Physical transmission with physical IOR and thickness, opaque rendering for transmission sampling
-  const acrylicMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    transmission: 0.96,
-    thickness: 0.14,
-    roughness: 0.05,
-    metalness: 0.0,
-    ior: 1.49, // Acrylic optical index
-    specularIntensity: 0.95,
-    clearcoat: 0.95,
-    clearcoatRoughness: 0.04,
-    transparent: false, // Rule: never combine transmission with transparent/opacity
-    opacity: 1.0,
-    polygonOffset: true,
-    polygonOffsetFactor: -1.0,
-    polygonOffsetUnits: -4.0,
-    side: THREE.FrontSide
-  });
-
-  // Centered exactly on +Z (from 0.20*PI to 0.80*PI, width 0.60*PI = 108 degrees)
-  // Geometric clearance at 1.006 * R so it cleanly floats above hull without z-fighting
-  const acrylicWindowGeo = new THREE.SphereGeometry(
-    CONFIG.BUOY_RADIUS_3D * 1.006,
-    48,
-    32,
-    0.20 * Math.PI,
-    0.60 * Math.PI,
-    Math.PI * 0.32,
-    Math.PI * 0.26
-  );
-  const acrylicWindow = new THREE.Mesh(acrylicWindowGeo, acrylicMat);
-  acrylicWindow.name = "acrylicInspectionWindow";
-  acrylicWindow.userData.partId = "hull";
-  acrylicWindow.renderOrder = 5;
-  hullGroup.add(acrylicWindow);
-
-  // SOLAS Waterline Reflective Equator Band (Spherical band segment following hull curvature exactly)
-  const bandGeo = new THREE.SphereGeometry(
-    CONFIG.BUOY_RADIUS_3D * 1.004,
-    48,
-    16,
-    0.80 * Math.PI,
-    1.40 * Math.PI,
-    Math.PI * 0.46,
-    Math.PI * 0.08
-  );
-  // 1B-1. SOLAS Waterline Retroreflective Equator Band (3M Diamond Grade maritime prismatic film)
-  const bandMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf1f5f9,
-    roughness: 0.14,
-    metalness: 0.12,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.06,
-    sheen: 0.40,
-    sheenColor: 0xffffff,
-    polygonOffset: true,
-    polygonOffsetFactor: -1.0,
-    polygonOffsetUnits: -2.0
-  });
-  const bandMesh = new THREE.Mesh(bandGeo, bandMat);
-  hullGroup.add(bandMesh);
-
-  // 1B-2. Polar Waterline Rime Ice & Frozen Salt Crust Encrustation (Spherical band)
-  const rimeIceTex = generateRimeIceTexture();
-  const rimeIceMat = new THREE.MeshStandardMaterial({
-    map: rimeIceTex,
-    color: 0xf0fdf4,
-    roughness: 0.88,
-    metalness: 0.05,
-    transparent: true,
-    opacity: 0.85,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1.0,
-    polygonOffsetUnits: -3.0
-  });
-  const rimeRingGeo = new THREE.SphereGeometry(
-    CONFIG.BUOY_RADIUS_3D * 1.005,
-    48,
-    16,
-    0.80 * Math.PI,
-    1.40 * Math.PI,
-    Math.PI * 0.44,
-    Math.PI * 0.12
-  );
-  const rimeRing = new THREE.Mesh(rimeRingGeo, rimeIceMat);
-  hullGroup.add(rimeRing);
-
-  // Micro-nodules of crystalline hoarfrost on the upper hull rim
-  const rimeNoduleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.05 });
-  const rimeNoduleGeo = new THREE.DodecahedronGeometry(0.025, 1);
-  for (let rn = 0; rn < 14; rn++) {
-    const rAng = (0.35 + (rn / 13) * 1.30) * Math.PI;
-    const nodule = new THREE.Mesh(rimeNoduleGeo, rimeNoduleMat);
-    const rad = CONFIG.BUOY_RADIUS_3D * 1.012;
-    nodule.position.set(Math.cos(rAng) * rad, 0.04 + (Math.random() - 0.5) * 0.06, Math.sin(rAng) * rad);
-    nodule.scale.set(0.8 + Math.random() * 0.6, 0.5 + Math.random() * 0.8, 0.8 + Math.random() * 0.6);
-    hullGroup.add(nodule);
-  }
-
-  // 1B-3. Waterline Contact Wake is handled dynamically by OceanVFX shader
-
-  // 1C. CNC-Machined Anodized Bezel Frame with Stainless Hex Bolts around Acrylic Window
-  const boltMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 });
-  const boltGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.024, 6);
-  boltGeo.rotateX(Math.PI / 2);
-
-  // 16 Hex-head bolts distributed along the arch perimeter of the inspection window
-  for (let b = 0; b < 16; b++) {
-    const t = b / 15;
-    // Window arc from phi 0.20*PI to 0.80*PI, theta 0.32 to 0.58
-    let bPhi, bTheta;
-    if (b < 6) {
-      // Top arch
-      bPhi = (0.22 + (b / 5) * 0.56) * Math.PI;
-      bTheta = 0.32 * Math.PI;
-    } else if (b < 11) {
-      // Bottom arch
-      bPhi = (0.22 + ((b - 6) / 4) * 0.56) * Math.PI;
-      bTheta = 0.58 * Math.PI;
-    } else if (b < 13) {
-      // Left vertical post
-      bPhi = 0.21 * Math.PI;
-      bTheta = (0.36 + (b - 11) * 0.12) * Math.PI;
-    } else {
-      // Right vertical post
-      bPhi = 0.79 * Math.PI;
-      bTheta = (0.36 + (b - 13) * 0.12) * Math.PI;
-    }
-
-    const r = CONFIG.BUOY_RADIUS_3D * 1.008;
-    const bx = -r * Math.sin(bTheta) * Math.cos(bPhi);
-    const by = r * Math.cos(bTheta);
-    const bz = r * Math.sin(bTheta) * Math.sin(bPhi);
-
-    const bolt = new THREE.Mesh(boltGeo, boltMat);
-    bolt.position.set(bx, by, bz);
-    bolt.lookAt(0, 0, 0);
-    hullGroup.add(bolt);
-  }
-
-  // 1D. Heavy-Duty Forged 316L Stainless Steel Deck Lifting Pad-Eyes (4x Cardinal Perimeter)
-  const padEyeMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe2e8f0,
-    metalness: 0.96,
-    roughness: 0.14,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.10
-  });
-  const eyeTorusGeo = new THREE.TorusGeometry(0.055, 0.016, 8, 24);
-  const eyeBaseGeo = new THREE.BoxGeometry(0.08, 0.025, 0.06);
-
-  const padEyeAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
-  padEyeAngles.forEach((ang) => {
-    const pr = CONFIG.BUOY_RADIUS_3D * 0.82;
-    const py = CONFIG.BUOY_RADIUS_3D * 0.58;
-    const px = Math.cos(ang) * pr;
-    const pz = Math.sin(ang) * pr;
-
-    const base = new THREE.Mesh(eyeBaseGeo, padEyeMat);
-    base.position.set(px, py, pz);
-    base.rotation.y = -ang;
-    hullGroup.add(base);
-
-    const loop = new THREE.Mesh(eyeTorusGeo, padEyeMat);
-    loop.position.set(px, py + 0.05, pz);
-    loop.rotation.y = -ang;
-    hullGroup.add(loop);
-  });
-
-  // 1E. Sacrificial Zinc Galvanic Anode Blocks on Keel (Anti-electrolysis protection)
-  const zincMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65, metalness: 0.75 });
-  const zincGeo = new THREE.BoxGeometry(0.06, 0.16, 0.04);
-  for (let z = 0; z < 4; z++) {
-    const zAng = (z / 4) * Math.PI * 2;
-    const zx = Math.cos(zAng) * (CONFIG.BUOY_RADIUS_3D * 0.52);
-    const zz = Math.sin(zAng) * (CONFIG.BUOY_RADIUS_3D * 0.52);
-    const anode = new THREE.Mesh(zincGeo, zincMat);
-    anode.position.set(zx, -CONFIG.BUOY_RADIUS_3D * 0.88, zz);
-    anode.rotation.y = -zAng;
-    hullGroup.add(anode);
-  }
-
-  // ════════════════════════════════════════════════════════════════════════
-  // 2. CONFORMAL MONOCRYSTALLINE SILICON SOLAR CELL COLLAR
-  // ════════════════════════════════════════════════════════════════════════
-  const solarMat = new THREE.MeshPhysicalMaterial({
-    map: solarTex,
-    color: 0x06111f, // Anti-reflective textured marine silicon blue-violet
-    roughness: 0.06,
-    metalness: 0.88,
-    clearcoat: 0.98, // Low-iron tempered solar glass encapsulation
-    clearcoatRoughness: 0.03,
-    ior: 1.52,
-    specularIntensity: 0.95
-  });
-
-  // 3 Solar Sectors (Right, Back, Left) - Front (+Z) is clear for the acrylic cutaway
-  const solarPatches = [];
-  const solarSectors = [
-    { phiStart: 0.85 * Math.PI, phiLength: 0.30 * Math.PI },
-    { phiStart: 1.35 * Math.PI, phiLength: 0.30 * Math.PI },
-    { phiStart: 1.85 * Math.PI, phiLength: 0.30 * Math.PI }
-  ];
-  for (let i = 0; i < solarSectors.length; i++) {
-    const { phiStart, phiLength } = solarSectors[i];
-    const patchGeo = new THREE.SphereGeometry(CONFIG.BUOY_RADIUS_3D * 1.012, 24, 16, phiStart, phiLength, 0.34, 0.24);
-    const patch = new THREE.Mesh(patchGeo, solarMat);
-    patch.name = `solar_patch_${i}`;
-    patch.userData = { subsystemId: 'solar', partId: 'pv_strips', name: 'Conformal Solar Photovoltaic Shell' };
-    solarGroup.add(patch);
-    solarPatches.push(patch);
-  }
-
-  // Flexible Solar PV Conduit Wiring (Part A: 3x Solar Sector Gland Boxes & Marine Wiring)
-  const jBoxMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 });
-  const glandMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.2, metalness: 0.95 }); // Brass cable gland
-
-  for (let i = 0; i < solarSectors.length; i++) {
-    const { phiStart, phiLength } = solarSectors[i];
-    const midPhi = phiStart + phiLength / 2;
-    // Position at top edge of solar panel (theta = 0.34, r = BUOY_RADIUS_3D * 1.015)
-    const jbX = -CONFIG.BUOY_RADIUS_3D * 1.015 * Math.sin(0.34) * Math.cos(midPhi);
-    const jbY = CONFIG.BUOY_RADIUS_3D * 1.015 * Math.cos(0.34);
-    const jbZ = CONFIG.BUOY_RADIUS_3D * 1.015 * Math.sin(0.34) * Math.sin(midPhi);
-
-    const jBox = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.045, 0.04), jBoxMat);
-    jBox.position.set(jbX, jbY, jbZ);
-    jBox.lookAt(0, jbY, 0);
-    solarGroup.add(jBox);
-
-    const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.03, 8), glandMat);
-    gland.position.set(jbX, jbY + 0.03, jbZ);
-    solarGroup.add(gland);
-
-    // Flexible curved marine solar wiring conduit from gland to central mast collar
-    const mastCollarY = CONFIG.BUOY_RADIUS_3D + 0.32;
-    const wirePoints = [
-      new THREE.Vector3(jbX, jbY + 0.04, jbZ),
-      new THREE.Vector3(jbX * 0.6, jbY + 0.12, jbZ * 0.6),
-      new THREE.Vector3(jbX * 0.2, mastCollarY + 0.05, jbZ * 0.2),
-      new THREE.Vector3(0, mastCollarY, 0)
-    ];
-    const solarConduit = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wirePoints), 16, 0.008, 8, false),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.2 })
-    );
-    solarGroup.add(solarConduit);
-  }
-
-  // ════════════════════════════════════════════════════════════════════════
-  // 3. NODAL CENTRE ELECTRONICS & PAYLOAD BAY (Visible via Cutaway)
+  // ELECTRONICS BAY OF THE INSPECTION VIEW (shown on its own, with the hull put away)
   // ════════════════════════════════════════════════════════════════════════
   electronicsBayGroup.position.set(0, 0.08, 0.25);
 
@@ -357,19 +47,6 @@ export function createAutonomousBuoy() {
   const collarMesh = new THREE.Mesh(collarGeo, collarMat);
   collarMesh.position.set(0, -0.40, 0);
   electronicsBayGroup.add(collarMesh);
-
-  // Internal Payload Bay Illumination (Studio diffuse fill positioned to evenly illuminate PCB and components without ceiling burn)
-  const bayOverheadLight = new THREE.PointLight(0xf8fafc, 0.26, 1.6, 2.0);
-  bayOverheadLight.position.set(0, 0.45, 0.28);
-  electronicsBayGroup.add(bayOverheadLight);
-
-  const bayCyanLight = new THREE.PointLight(0x38bdf8, 0.18, 1.2, 2.0);
-  bayCyanLight.position.set(0.24, 0.24, 0.28);
-  electronicsBayGroup.add(bayCyanLight);
-
-  const bayAmberLight = new THREE.PointLight(0xf59e0b, 0.16, 1.2, 2.0);
-  bayAmberLight.position.set(-0.24, 0.22, 0.28);
-  electronicsBayGroup.add(bayAmberLight);
 
   // Internal Aluminum Payload Mounting Standoff Chassis
   const chassisMat = new THREE.MeshStandardMaterial({
@@ -444,7 +121,7 @@ export function createAutonomousBuoy() {
   electronicsBayGroup.add(ledLoraTx);
 
   // 3. CTD_RX (Blinking Cyan Sensor Bus LED)
-  const ledCtdRxMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const ledCtdRxMat = new THREE.MeshBasicMaterial({ color: 0x9fd3e6 });
   const ledCtdRx = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.02, 8), ledCtdRxMat);
   ledCtdRx.position.set(-0.16, 0.11, 0.10);
   ledCtdRx.userData.partId = "esp32_s3";
@@ -810,7 +487,7 @@ export function createAutonomousBuoy() {
     [-0.26, 0.02, -0.16],
     [-0.24, -0.15, -0.16],
     [-0.20, -0.32, -0.10]
-  ], 0.006, 0x38bdf8); // Stepper Coil B+ (Cyan)
+  ], 0.006, 0x9fd3e6); // Stepper Coil B+ (Cyan)
   wireWinch3.name = "wire_winch_3";
   wireWinch3.userData.partId = "wiring_harness";
   const wireWinch4 = createCurvedWire([
@@ -858,336 +535,6 @@ export function createAutonomousBuoy() {
   electronicsBayGroup.add(wireI2C_A);
   electronicsBayGroup.add(wireI2C_B);
 
-  // ════════════════════════════════════════════════════════════════════════
-  // 4. GATEWAY MAST & ANTENNAS
-  // ════════════════════════════════════════════════════════════════════════
-  const mastPillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.045, 0.055, 1.45, 16),
-    new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.25 })
-  );
-  mastPillar.position.y = CONFIG.BUOY_RADIUS_3D + 0.70;
-  mastGroup.add(mastPillar);
-
-  // LoRa 433MHz Monopole Whip Antenna
-  const antMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.008, 0.014, 1.05, 8),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.9, roughness: 0.2 })
-  );
-  antMesh.position.set(0.08, CONFIG.BUOY_RADIUS_3D + 1.60, 0);
-  antMesh.name = "lora_whip_antenna";
-  antMesh.userData = { subsystemId: 'antenna', partId: 'antenna', name: 'LoRa SX1278 433MHz High-Gain Whip Antenna' };
-  mastGroup.add(antMesh);
-
-  // Copper loading coil at base of whip antenna
-  const coilGeo = new THREE.TorusGeometry(0.02, 0.006, 8, 20);
-  const coilMesh = new THREE.Mesh(coilGeo, new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.95, roughness: 0.15 }));
-  coilMesh.rotation.x = Math.PI / 2;
-  coilMesh.position.set(0.08, CONFIG.BUOY_RADIUS_3D + 1.15, 0);
-  coilMesh.name = "copper_loading_coil";
-  coilMesh.userData.partId = "antenna";
-  mastGroup.add(coilMesh);
-
-  // NavIC / GPS L1 Ceramic Patch Antenna on cross-arm
-  const gpsCrossArm = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.02, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.25 })
-  );
-  gpsCrossArm.position.set(-0.10, CONFIG.BUOY_RADIUS_3D + 1.25, 0);
-  mastGroup.add(gpsCrossArm);
-
-  const gpsPatch = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.018, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.2, metalness: 0.9 })
-  );
-  gpsPatch.position.set(-0.18, CONFIG.BUOY_RADIUS_3D + 1.27, 0);
-  gpsPatch.name = "navic_gps_patch";
-  gpsPatch.userData = { subsystemId: 'antenna', partId: 'antenna', name: 'NavIC / GPS L1 Polar Positioning Patch' };
-  mastGroup.add(gpsPatch);
-
-  // 4B. Ultrasonic Anemometer & Met Sensor Suite (Real MoES/NIOT Polar Specification)
-  const metSuiteGroup = new THREE.Group();
-  metSuiteGroup.position.set(0.14, CONFIG.BUOY_RADIUS_3D + 1.25, 0.08);
-
-  // Stalk mounting bracket
-  const metStalk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.012, 0.014, 0.35, 12),
-    new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9, roughness: 0.2 })
-  );
-  metStalk.position.y = 0.175;
-  metSuiteGroup.add(metStalk);
-
-  // Ultrasonic 3-prong acoustic wind sensor head
-  const usHeadGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.018, 12);
-  const usHeadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
-  const usHead = new THREE.Mesh(usHeadGeo, usHeadMat);
-  usHead.position.y = 0.35;
-  metSuiteGroup.add(usHead);
-
-  const prongGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.065, 8);
-  const prongMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.95, roughness: 0.15 }); // Gold-plated transducers
-  for (let pi = 0; pi < 3; pi++) {
-    const pAng = (pi / 3) * Math.PI * 2;
-    const prong = new THREE.Mesh(prongGeo, prongMat);
-    prong.position.set(Math.cos(pAng) * 0.026, 0.38, Math.sin(pAng) * 0.026);
-    metSuiteGroup.add(prong);
-  }
-
-  // Gill Multi-Plate Temperature & Relative Humidity Radiation Shield (Stack of 5 conical louvers)
-  const louverMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.05 });
-  for (let li = 0; li < 5; li++) {
-    const louverGeo = new THREE.ConeGeometry(0.045, 0.012, 16, 1, true);
-    const louver = new THREE.Mesh(louverGeo, louverMat);
-    louver.position.y = 0.10 + li * 0.022;
-    metSuiteGroup.add(louver);
-  }
-
-  // Static Barometric Pressure Port (Perforated Disc Baffle)
-  const baroBaffle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.025, 0.025, 0.008, 16),
-    new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.3 })
-  );
-  baroBaffle.position.y = 0.04;
-  metSuiteGroup.add(baroBaffle);
-
-  metSuiteGroup.userData = { subsystemId: 'antenna', name: 'Ultrasonic Anemometer & Met Sensor Suite (Wind, Temp, Baro)' };
-  mastGroup.add(metSuiteGroup);
-
-  // 4C. IALA-Spec Maritime Navigation LED Strobe Beacon with Fresnel Cylindrical Lens
-  const strobeGroup = new THREE.Group();
-  strobeGroup.position.set(0, CONFIG.BUOY_RADIUS_3D + 1.48, 0);
-
-  // Aluminum mounting base
-  const strobeBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.065, 0.075, 0.04, 16),
-    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.9, roughness: 0.2 })
-  );
-  strobeGroup.add(strobeBase);
-
-  // Clear polycarbonate cylindrical Fresnel lens
-  const fresnelGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.11, 24);
-  const fresnelMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffedd5,
-    transmission: 0.92,
-    opacity: 0.35,
-    transparent: true,
-    roughness: 0.08,
-    ior: 1.58,
-    clearcoat: 1.0
-  });
-  const fresnelLens = new THREE.Mesh(fresnelGeo, fresnelMat);
-  fresnelLens.position.y = 0.075;
-  strobeGroup.add(fresnelLens);
-
-  // Internal High-Intensity Amber Xenon / LED Emitter
-  const strobeMat = new THREE.MeshStandardMaterial({
-    color: 0xffedd5,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 3.5,
-    roughness: 0.1
-  });
-  const strobeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 12), strobeMat);
-  strobeMesh.position.y = 0.075;
-  strobeGroup.add(strobeMesh);
-
-  // Dynamic PointLight burst for IALA flash
-  const strobeLight = new THREE.PointLight(0xf59e0b, 0.0, 16.0);
-  strobeLight.position.y = 0.075;
-  strobeGroup.add(strobeLight);
-
-  // Stainless Protective Lens Guard Cage (3 vertical bars)
-  const cageBarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.92, roughness: 0.2 });
-  const cageBarGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.13, 8);
-  for (let cbi = 0; cbi < 3; cbi++) {
-    const cAng = (cbi / 3) * Math.PI * 2;
-    const cBar = new THREE.Mesh(cageBarGeo, cageBarMat);
-    cBar.position.set(Math.cos(cAng) * 0.062, 0.075, Math.sin(cAng) * 0.062);
-    strobeGroup.add(cBar);
-  }
-
-  strobeGroup.userData = { subsystemId: 'antenna', name: 'IALA Spec High-Intensity Polar Navigation Strobe' };
-  mastGroup.add(strobeGroup);
-
-  // ════════════════════════════════════════════════════════════════════════
-  // 5. SUBSEA WINCH & SLIP RING ASSEMBLY
-  // ════════════════════════════════════════════════════════════════════════
-  const drumGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.42, 32);
-  const drumMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 });
-  const drumMesh = new THREE.Mesh(drumGeo, drumMat);
-  drumMesh.rotation.z = Math.PI / 2;
-  drumMesh.position.set(0, -CONFIG.BUOY_RADIUS_3D - 0.55, 0);
-  drumMesh.name = "winch_drum";
-  drumMesh.userData = { subsystemId: 'motor', partId: 'winch_drum', name: 'Winch Spool & CTD Cable Reel' };
-  winchGroup.add(drumMesh);
-
-  const cableCoil = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.34, 0.34, 0.32, 24),
-    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.55, metalness: 0.15 })
-  );
-  cableCoil.rotation.z = Math.PI / 2;
-  cableCoil.position.copy(drumMesh.position);
-  cableCoil.name = "cable_coil";
-  cableCoil.userData = { subsystemId: 'motor', partId: 'winch_drum', name: 'Winch Spool & CTD Cable Reel' };
-  winchGroup.add(cableCoil);
-
-  // Winch Stepper Motor & Planetary Gearbox
-  const motorMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.18, 0.28, 24),
-    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.3 })
-  );
-  motorMesh.rotation.z = Math.PI / 2;
-  motorMesh.position.set(-0.35, drumMesh.position.y, 0);
-  motorMesh.name = "winch_motor";
-  motorMesh.userData = { subsystemId: 'motor', partId: 'winch_drum', name: 'NEMA-17 Winch Stepper Motor & Planetary Gearbox' };
-  winchGroup.add(motorMesh);
-
-  // Planetary Gearbox Reduction Flange
-  const gearboxFlange = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.20, 0.20, 0.06, 24),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.9, roughness: 0.2 })
-  );
-  gearboxFlange.rotation.z = Math.PI / 2;
-  gearboxFlange.position.set(-0.20, drumMesh.position.y, 0);
-  gearboxFlange.name = "gearbox_flange";
-  gearboxFlange.userData.partId = "winch_drum";
-  winchGroup.add(gearboxFlange);
-
-  // High-Precision 12-Channel Gold-Alloy Sealed Rotary Slip Ring Capsule
-  const slipRingCapsuleMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.18, metalness: 0.92 });
-  const slipRingCapsule = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.085, 0.085, 0.20, 24),
-    slipRingCapsuleMat
-  );
-  slipRingCapsule.rotation.z = Math.PI / 2;
-  slipRingCapsule.position.set(0.30, drumMesh.position.y, 0);
-  slipRingCapsule.name = "slip_ring_capsule";
-  slipRingCapsule.userData = { subsystemId: 'motor', partId: 'winch_drum', name: '12-Channel Gold Rotary Slip Ring Capsule' };
-  winchGroup.add(slipRingCapsule);
-
-  // Gold Collector Track Rings on Slip Ring Rotor
-  const goldRingMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.1, metalness: 0.96 });
-  for (let gr = 0; gr < 6; gr++) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.006, 8, 24), goldRingMat);
-    ring.rotation.y = Math.PI / 2;
-    ring.position.set(0.23 + gr * 0.026, drumMesh.position.y, 0);
-    winchGroup.add(ring);
-  }
-
-  // Slip Ring Stator Brush Wire Bundle (running toward hull feedthrough)
-  const wireSlipBundle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.018, 0.018, 0.38, 12),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
-  );
-  wireSlipBundle.position.set(0.38, drumMesh.position.y + 0.18, 0);
-  winchGroup.add(wireSlipBundle);
-
-  // ════════════════════════════════════════════════════════════════════════
-  // 6. INTEGRATED SUBSEA CTD DOCKING MOONPOOL & SOLID HDPE KEEL TUBES
-  // (Seamless Bottom View Integration: Keel Mast Tube & CTD Profiler Receiver)
-  // ════════════════════════════════════════════════════════════════════════
-  // Main Central Structural Moonpool Guide Tube (Solid Black HDPE Polyethylene)
-  const guideTubeGeo = new THREE.CylinderGeometry(0.26, 0.26, 1.45, 32, 1, true);
-  const guideTubeMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b, // High-Density Polyethylene (HDPE)
-    metalness: 0.12,
-    roughness: 0.38,
-    bumpMap: hdpeBump,
-    bumpScale: 0.015,
-    side: THREE.DoubleSide
-  });
-  const guideTube = new THREE.Mesh(guideTubeGeo, guideTubeMat);
-  guideTube.position.y = -CONFIG.BUOY_RADIUS_3D - 1.20;
-  guideTube.userData = { subsystemId: 'keel', name: 'Structural HDPE Moonpool CTD Guide Tube' };
-  keelGroup.add(guideTube);
-
-  // HDPE White Depth Metric Graduation Mark Rings (0.5m, 1.0m, 1.5m)
-  const gradMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  for (let g = 1; g <= 3; g++) {
-    const gradRing = new THREE.Mesh(new THREE.TorusGeometry(0.262, 0.004, 6, 32), gradMat);
-    gradRing.rotation.x = Math.PI / 2;
-    gradRing.position.set(0, -CONFIG.BUOY_RADIUS_3D - 0.50 - g * 0.38, 0);
-    keelGroup.add(gradRing);
-  }
-
-  // Secondary HDPE Umbilical Routing Tube (Runs parallel to main tube with P-clips)
-  const umbilicalTubeGeo = new THREE.CylinderGeometry(0.045, 0.045, 1.35, 16);
-  const umbilicalTube = new THREE.Mesh(umbilicalTubeGeo, guideTubeMat);
-  umbilicalTube.position.set(-0.32, -CONFIG.BUOY_RADIUS_3D - 1.20, 0.08);
-  umbilicalTube.userData = { subsystemId: 'keel', name: 'HDPE Sensor Umbilical Conduit' };
-  keelGroup.add(umbilicalTube);
-
-  // Stainless Steel P-Clamp Brackets securing Umbilical to Flanges
-  const clampMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 });
-  for (let cl = 0; cl < 3; cl++) {
-    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.03), clampMat);
-    clamp.position.set(-0.29, -CONFIG.BUOY_RADIUS_3D - 0.70 - cl * 0.45, 0.05);
-    keelGroup.add(clamp);
-  }
-
-  // Structural Reinforcement Rings along Guide Tube
-  for (let r = 0; r < 3; r++) {
-    const flange = new THREE.Mesh(
-      new THREE.TorusGeometry(0.27, 0.02, 12, 32),
-      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.9, roughness: 0.2 })
-    );
-    flange.rotation.x = Math.PI / 2;
-    flange.position.set(0, -CONFIG.BUOY_RADIUS_3D - 0.70 - r * 0.45, 0);
-    keelGroup.add(flange);
-  }
-
-  // Bell-Mouth Docking Funnel / Receiver Collar at Bottom of Moonpool Tube
-  // Conical funnel where the CTD sonde seats seamlessly upon recovery
-  const funnelGeo = new THREE.CylinderGeometry(0.26, 0.38, 0.35, 32, 1, true);
-  const funnelMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b, // Marine high-visibility safety amber
-    metalness: 0.75,
-    roughness: 0.28,
-    side: THREE.DoubleSide
-  });
-  const dockingFunnel = new THREE.Mesh(funnelGeo, funnelMat);
-  dockingFunnel.position.y = -CONFIG.BUOY_RADIUS_3D - 1.95;
-  dockingFunnel.userData = { subsystemId: 'keel', name: 'Subsea CTD Docking Receiver Funnel' };
-  keelGroup.add(dockingFunnel);
-
-  // Internal Guide Ribs inside the docking funnel (ensures zero misalignment when docking)
-  const ribGeo = new THREE.BoxGeometry(0.02, 0.32, 0.08);
-  const ribMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.9 });
-  for (let ri = 0; ri < 4; ri++) {
-    const angle = (ri / 4) * Math.PI * 2;
-    const rib = new THREE.Mesh(ribGeo, ribMat);
-    rib.position.set(Math.cos(angle) * 0.30, -CONFIG.BUOY_RADIUS_3D - 1.95, Math.sin(angle) * 0.30);
-    rib.rotation.y = -angle;
-    keelGroup.add(rib);
-  }
-
-  // Heavy Hydrodynamic Ballast Counterweight Ring (Keeps spar vertical with positive GM)
-  const weightMesh = new THREE.Mesh(
-    new THREE.TorusGeometry(0.38, 0.09, 16, 32),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.92 })
-  );
-  weightMesh.rotation.x = Math.PI / 2;
-  weightMesh.position.y = -CONFIG.BUOY_RADIUS_3D - 1.82;
-  keelGroup.add(weightMesh);
-
-  // Anti-Tangle Standoff Fairlead Bracket (45° offset for CTD profiling clearance)
-  const standoffArm = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.03, 0.03, 0.65, 16),
-    new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.2 })
-  );
-  standoffArm.rotation.z = Math.PI / 3.8;
-  standoffArm.position.set(0.32, -CONFIG.BUOY_RADIUS_3D - 1.70, 0);
-  standoffArm.name = "standoff_arm";
-  standoffArm.userData.partId = "tether";
-  keelGroup.add(standoffArm);
-
-  // Duplex 2205 Subsea Mooring Swivel
-  const swivelRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.07, 0.018, 12, 24),
-    new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.95, roughness: 0.1 })
-  );
-  swivelRing.position.set(0.56, -CONFIG.BUOY_RADIUS_3D - 1.95, 0);
-  swivelRing.name = "swivel_ring";
-  swivelRing.userData = { subsystemId: 'mooring', partId: 'tether', name: 'Duplex 2205 Subsea Mooring Swivel' };
-  keelGroup.add(swivelRing);
 
   // ════════════════════════════════════════════════════════════════════════
   // 7. KEVLAR MOORING TETHER & SEABED CLUMP ANCHOR BLOCK
@@ -1196,7 +543,7 @@ export function createAutonomousBuoy() {
   mooringGroup.name = "kevlarMooringAssembly";
 
   // Heavy 350 kg Cast-Iron Sinker Block at Seabed (y = -48m) with Antarctic Benthic Biofouling
-  const anchorY = -48.0;
+  const anchorY = SEABED_Y + 0.6;
   const benthicBioMap = generateBenthicBiofoulingMap();
 
   const anchorMat = new THREE.MeshStandardMaterial({
@@ -1228,63 +575,7 @@ export function createAutonomousBuoy() {
     mooringGroup.add(fluke);
   }
 
-  // Antarctic Benthic Cold-Water Macro-Algae (Himantothallus grandifolius & Desmarestia holdfasts)
-  const kelpMat = new THREE.MeshStandardMaterial({
-    color: 0x2e4a1f, // Deep Antarctic olive-kelp
-    roughness: 0.65,
-    metalness: 0.1,
-    side: THREE.DoubleSide
-  });
-
-  // Clustered algae fronds attached to anchor corners & bail
-  for (let k = 0; k < 8; k++) {
-    const kAngle = (k / 8) * Math.PI * 2;
-    const kelpGeo = new THREE.PlaneGeometry(0.35, 1.6 + (k % 3) * 0.4, 3, 6);
-    const frond = new THREE.Mesh(kelpGeo, kelpMat);
-    frond.position.set(
-      Math.cos(kAngle) * 1.2 + (Math.random() - 0.5) * 0.4,
-      anchorY + 0.6 + Math.random() * 0.3,
-      Math.sin(kAngle) * 1.2 + (Math.random() - 0.5) * 0.4
-    );
-    frond.rotation.set(0.2, kAngle + 0.5, (Math.random() - 0.5) * 0.4);
-    mooringGroup.add(frond);
-  }
-
-  // Surrounding Antarctic Seabed Silt & Dropstone Terrain Disc (y = -48.6m)
-  const seabedMat = new THREE.MeshStandardMaterial({
-    color: 0x0f1c28,
-    roughness: 0.95,
-    metalness: 0.05
-  });
-  const seabedDisc = new THREE.Mesh(new THREE.CylinderGeometry(20.0, 20.0, 0.2, 32), seabedMat);
-  seabedDisc.position.set(0, anchorY - 0.6, 0);
-  seabedDisc.receiveShadow = true;
-  mooringGroup.add(seabedDisc);
-
-  // Glacial Dropstone Boulders on Seabed
-  const dropstoneMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
-  for (let b = 0; b < 6; b++) {
-    const bAngle = (b / 6) * Math.PI * 2 + 0.4;
-    const bDist = 3.5 + (b % 3) * 2.2;
-    const boulder = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.45 + (b % 2) * 0.35, 1),
-      dropstoneMat
-    );
-    boulder.position.set(Math.cos(bAngle) * bDist, anchorY - 0.45, Math.sin(bAngle) * bDist);
-    boulder.rotation.set(Math.random(), Math.random(), Math.random());
-    mooringGroup.add(boulder);
-  }
-
-  // Antarctic Benthic Red Sea Stars (Odontaster validus)
-  const starMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 });
-  for (let s = 0; s < 3; s++) {
-    const sAngle = s * 2.1 + 0.5;
-    const sDist = 1.9 + s * 1.2;
-    const seaStar = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.08, 5), starMat);
-    seaStar.position.set(Math.cos(sAngle) * sDist, anchorY - 0.48, Math.sin(sAngle) * sDist);
-    seaStar.rotation.x = Math.PI / 2;
-    mooringGroup.add(seaStar);
-  }
+  // The sea floor itself, with its stones, is drawn with the pod (CTDSondeVFX.js).
 
   // Anchor recovery bail & acoustic release canister
   const releaseCanister = new THREE.Mesh(
@@ -1319,8 +610,33 @@ export function createAutonomousBuoy() {
   buoyRoot.add(electronicsBayGroup);
   buoyRoot.add(winchGroup);
   buoyRoot.add(keelGroup);
+  electronicsBayGroup.visible = false;
+  // Nothing in the bay moves: its matrices are worked out once, not sixty times a second.
+  electronicsBayGroup.traverse((object) => {
+    object.updateMatrix();
+    object.matrixAutoUpdate = false;
+  });
+  mooringGroup.traverse((object) => {
+    if (object.isMesh) {
+      object.updateMatrix();
+      object.matrixAutoUpdate = false;
+    }
+  });
 
-  // Damped Physical Spar Buoy 6-DOF Hydrodynamics & Watch-Circle Compliance
+  // ── How the hull answers the sea ──
+  // Heave: 12.9 kg on a waterplane of 0.075 m² gives a stiffness of 0.73 N/mm and, with the water
+  // that moves with the hull, a period near one second. Roll: a metacentric height of 105 mm and the
+  // ring keel far below give a period near two seconds. Both are lightly damped, as a small hull is.
+  const HEAVE_RATE = (2 * Math.PI) / 0.95;
+  const HEAVE_STIFFNESS = HEAVE_RATE * HEAVE_RATE;
+  const HEAVE_DAMPING = 2 * 0.38 * HEAVE_RATE;
+  const ROLL_RATE = (2 * Math.PI) / 1.8;
+  const ROLL_STIFFNESS = ROLL_RATE * ROLL_RATE;
+  const ROLL_DAMPING = 2 * 0.3 * ROLL_RATE;
+  // The mooring is soft: it lets the hull lie a little down-current and brings it back slowly.
+  const MOORING_STIFFNESS = 3.2;
+  const MOORING_DAMPING = 1.95;
+
   let surgePos = 0.0;
   let surgeVel = 0.0;
   let swayPos = 0.0;
@@ -1332,25 +648,24 @@ export function createAutonomousBuoy() {
   let rollAngle = 0.0;
   let rollVel = 0.0;
   let yawAngle = 0.0;
+  let rideWaves = 1.0;
   let hydroAccumulator = 0.0;
   const FIXED_STEP = 1.0 / 60.0;
   const MAX_SUBSTEPS = 3;
+  const _mooringTop = new THREE.Vector3();
 
-  // Collect all interactive subsea meshes for raycasting
   const interactiveMeshes = [
     pcbBoard,
     esp32Can,
     loraCan,
     batteryHeaterPad,
     chassisHeaterPad,
-    motorMesh,
     drumMesh,
-    cableCoil,
-    slipRingCapsule,
-    swivelRing,
+    hull.bell,
+    hull.mooringEye,
     anchorBlock,
     releaseCanister,
-    ...solarPatches,
+    ...hull.solarPatches,
     ...batteryCells
   ];
 
@@ -1363,22 +678,17 @@ export function createAutonomousBuoy() {
     electronicsBayGroup,
     winchGroup,
     keelGroup,
-    strobeMat,
     drumMesh,
-    acrylicWindow,
+    acrylicWindow: null,
     interactiveMeshes,
-    getWinchExitWorldPosition: (target = new THREE.Vector3()) => {
-      buoyRoot.updateMatrixWorld(true);
-      return target.set(0, -CONFIG.BUOY_RADIUS_3D - 1.95, 0).applyMatrix4(buoyRoot.matrixWorld);
-    },
-    getDockedWorldPosition: (target = new THREE.Vector3()) => {
-      buoyRoot.updateMatrixWorld(true);
-      return target.set(0, -CONFIG.BUOY_RADIUS_3D - 2.70, 0).applyMatrix4(buoyRoot.matrixWorld);
-    },
-    update: (time, waveElevation, waveSurgeX = 0, waveSurgeZ = 0, explodedFactor = 0, targetPitch = 0, targetRoll = 0, isBursting = false, delta = 0.016, currentFlow = { x: 0.45, z: 0.25 }, isInspecting = false, heaterState = null) => {
+    insideGroup: hull.inside,
+    // The matrix of the hull is brought up to date once a frame, in `update`; these only read it.
+    getWinchExitWorldPosition: (target = new THREE.Vector3()) => target.copy(hull.winchExit).applyMatrix4(buoyRoot.matrixWorld),
+    getDockedWorldPosition: (target = new THREE.Vector3()) => target.copy(hull.podDocked).applyMatrix4(buoyRoot.matrixWorld),
+    getTubeMouthWorldPosition: (target = new THREE.Vector3()) => target.copy(hull.tubeMouth).applyMatrix4(buoyRoot.matrixWorld),
+    update: (time, waveElevation, waveSurgeX = 0, waveSurgeZ = 0, explodedFactor = 0, targetPitch = 0, targetRoll = 0, isBursting = false, delta = 0.016, currentFlow = { x: 0.0, z: 0.0 }, isInspecting = false, heaterState = null) => {
       // ════════════════════════════════════════════════════════════════════════
-      // 1. 6-DOF HYDRODYNAMICS (Naval Architecture Spar Buoy Model)
-      // Fixed-timestep accumulator (60Hz) with max substep cap to guarantee determinism
+      // 1. THE HULL ON THE WATER (fixed steps of 1/60 s, so it behaves the same at any frame rate)
       // ════════════════════════════════════════════════════════════════════════
       const clampedDelta = Math.min(Math.max(delta, 0.001), 0.05);
       hydroAccumulator += clampedDelta;
@@ -1387,51 +697,27 @@ export function createAutonomousBuoy() {
       while (hydroAccumulator >= FIXED_STEP && subSteps < MAX_SUBSTEPS) {
         const dt = FIXED_STEP;
 
-        // Horizontal watch circle: current hydrodynamic form drag + wave orbital surge
-        const currentSpeed = Math.hypot(currentFlow.x, currentFlow.z);
-        const targetSurge = currentFlow.x * 2.4 + waveSurgeX * 1.4;
-        const targetSway = currentFlow.z * 2.4 + waveSurgeZ * 1.4;
-
-        // Compliant mooring bridle stiffness & Morison fluid cross-flow damping
-        const tetherSpringK = 3.2;
-        const fluidDampingC = 1.95;
-
-        const surgeForce = (targetSurge - surgePos) * tetherSpringK;
-        surgeVel += (surgeForce - surgeVel * fluidDampingC) * dt;
+        // Along the surface: the current sets the hull down-stream against the mooring.
+        const surgeForce = (currentFlow.x * 2.4 - surgePos) * MOORING_STIFFNESS;
+        surgeVel += (surgeForce - surgeVel * MOORING_DAMPING) * dt;
         surgePos += surgeVel * dt;
-
-        const swayForce = (targetSway - swayPos) * tetherSpringK;
-        swayVel += (swayForce - swayVel * fluidDampingC) * dt;
+        const swayForce = (currentFlow.z * 2.4 - swayPos) * MOORING_STIFFNESS;
+        swayVel += (swayForce - swayVel * MOORING_DAMPING) * dt;
         swayPos += swayVel * dt;
 
-        // 2. ARCHIMEDES VERTICAL HEAVE DYNAMICS (Draft immersion & waterplane area)
-        const relativeImmersion = waveElevation - heavePos;
-        const heaveStiffness = 3.8;
-        const heaveRadiationDamping = 2.6;
-        const quadraticDrag = Math.sign(heaveVel) * (heaveVel * heaveVel) * 0.35;
-
-        const heaveAcc = (relativeImmersion * heaveStiffness) - (heaveVel * heaveRadiationDamping) - quadraticDrag;
-        heaveVel += heaveAcc * dt;
+        // Up and down: buoyancy pulls the hull to the surface that passes under it.
+        heaveVel += ((waveElevation - heavePos) * HEAVE_STIFFNESS - heaveVel * HEAVE_DAMPING) * dt;
         heavePos += heaveVel * dt;
 
-        // 3. 6-DOF ROTATIONAL DYNAMICS (Metacentric Restoration & Keel Ballast)
-        const metacentricRightingK = 4.2;
-        const rollRadiationDamping = 2.8;
-
-        const flowHeading = Math.atan2(currentFlow.x, currentFlow.z);
-        const tetherPitchMoment = currentFlow.z * 0.10;
-        const tetherRollMoment = -currentFlow.x * 0.10;
-
-        // Pitch dynamics (rotation about X-axis)
-        const pitchTorque = (targetPitch + tetherPitchMoment - pitchAngle) * metacentricRightingK;
-        pitchVel += (pitchTorque - pitchVel * rollRadiationDamping) * dt;
+        // Leaning: the hull follows the slope of the water; the pull of the mooring adds a little.
+        const mooringPitch = currentFlow.z * 0.1;
+        const mooringRoll = -currentFlow.x * 0.1;
+        pitchVel += ((targetPitch + mooringPitch - pitchAngle) * ROLL_STIFFNESS - pitchVel * ROLL_DAMPING) * dt;
         pitchAngle += pitchVel * dt;
-
-        // Roll dynamics (rotation about Z-axis)
-        const rollTorque = (targetRoll + tetherRollMoment - rollAngle) * metacentricRightingK;
-        rollVel += (rollTorque - rollVel * rollRadiationDamping) * dt;
+        rollVel += ((targetRoll + mooringRoll - rollAngle) * ROLL_STIFFNESS - rollVel * ROLL_DAMPING) * dt;
         rollAngle += rollVel * dt;
 
+        // On the inspection table the hull is held still.
         if (isInspecting) {
           pitchVel *= 0.05;
           rollVel *= 0.05;
@@ -1444,48 +730,61 @@ export function createAutonomousBuoy() {
           swayPos *= 0.70;
           heavePos *= 0.70;
         }
+        rideWaves += ((isInspecting ? 0.0 : 1.0) - rideWaves) * Math.min(1.0, dt * 4.0);
 
-        // Hydrodynamic weathercocking
-        yawAngle += (flowHeading - yawAngle) * Math.min(1.0, dt * 1.4);
+        // The mooring eye is on one side of the ring keel, so the hull swings to lie along the current.
+        const flowHeading = Math.atan2(currentFlow.x, currentFlow.z);
+        let swing = flowHeading - yawAngle;
+        swing = Math.atan2(Math.sin(swing), Math.cos(swing));
+        yawAngle += swing * Math.min(1.0, dt * 0.35);
 
         hydroAccumulator -= FIXED_STEP;
         subSteps++;
       }
 
       if (subSteps >= MAX_SUBSTEPS) {
-        hydroAccumulator = 0; // Prevent accumulator overflow spiral
+        hydroAccumulator = 0;
       }
 
-      buoyRoot.position.x = surgePos;
-      buoyRoot.position.z = swayPos;
+      // The water that carries the hull also moves it to and fro with every wave.
+      buoyRoot.position.x = surgePos + waveSurgeX * rideWaves;
+      buoyRoot.position.z = swayPos + waveSurgeZ * rideWaves;
       buoyRoot.position.y = heavePos;
       buoyRoot.rotation.x = pitchAngle;
       buoyRoot.rotation.z = rollAngle;
       buoyRoot.rotation.y = yawAngle;
+      // Where the hull is now, for everything that hangs from it (tether, pod, mooring).
+      buoyRoot.updateMatrix();
+      if (buoyRoot.parent) buoyRoot.matrixWorld.multiplyMatrices(buoyRoot.parent.matrixWorld, buoyRoot.matrix);
+      else buoyRoot.matrixWorld.copy(buoyRoot.matrix);
 
       // ════════════════════════════════════════════════════════════════════════
-      // 4. KEVLAR TETHER CATENARY UPDATE (Only active when tether is in view)
+      // 2. OPENED-UP VIEW: the lid lifts off, the winch deck rises, the keel is lowered
+      // ════════════════════════════════════════════════════════════════════════
+      const lift = explodedFactor * 2.3;
+      hull.lidGroup.position.y = lift;
+      solarGroup.position.y = lift;
+      mastGroup.position.y = lift + explodedFactor * 0.7;
+      winchGroup.position.y = explodedFactor * 0.95;
+      keelGroup.position.y = -explodedFactor * 1.2;
+
+      // ════════════════════════════════════════════════════════════════════════
+      // 3. MOORING LINE from the anchor to the eye on the ring keel, bowed by the current
       // ════════════════════════════════════════════════════════════════════════
       if (!isInspecting) {
+        _mooringTop.copy(hull.mooringPoint).applyMatrix4(buoyRoot.matrixWorld);
         const tetherPosAttr = tetherGeo.attributes.position;
         const tetherArr = tetherPosAttr.array;
-        const buoyKeelX = buoyRoot.position.x;
-        const buoyKeelY = buoyRoot.position.y - CONFIG.BUOY_RADIUS_3D - 1.95;
-        const buoyKeelZ = buoyRoot.position.z;
-
-        // Compute catenary sag bowed by current drag
         const currentSagX = currentFlow.x * 1.4;
         const currentSagZ = currentFlow.z * 1.4;
 
         for (let i = 0; i <= tetherSegments; i++) {
           const t = i / tetherSegments;
           const idx = i * 3;
-          // Parabolic catenary sag function (zero at anchor and buoy, maximum in midwater column)
-          const sag = Math.sin(t * Math.PI) * 1.2;
-
-          tetherArr[idx] = t * buoyKeelX + sag * currentSagX;
-          tetherArr[idx + 1] = anchorY + t * (buoyKeelY - anchorY);
-          tetherArr[idx + 2] = t * buoyKeelZ + sag * currentSagZ;
+          const sag = Math.sin(t * Math.PI) * 70.0;
+          tetherArr[idx] = t * _mooringTop.x + sag * currentSagX;
+          tetherArr[idx + 1] = anchorY + 1.5 + t * (_mooringTop.y - anchorY - 1.5);
+          tetherArr[idx + 2] = t * _mooringTop.z + sag * currentSagZ;
         }
         tetherPosAttr.needsUpdate = true;
       }
@@ -1627,20 +926,6 @@ export function createAutonomousBuoy() {
         // Fallback when heaterState is not supplied
         const heatPulse = 0.4 + 0.6 * (Math.sin(time * 2.5) * 0.5 + 0.5);
         ledHeaterMat.color.setRGB(0.96 * heatPulse, 0.58 * heatPulse, 0.08 * heatPulse);
-      }
-
-      // 6. IALA-Standard Polar Maritime Strobe (Fl (2) Y 4s Rhythmic Double-Burst)
-      const strobeCycle = time % 4.0;
-      const isFlash1 = strobeCycle >= 0.0 && strobeCycle < 0.14;
-      const isFlash2 = strobeCycle >= 0.38 && strobeCycle < 0.52;
-      const isFlashing = isFlash1 || isFlash2;
-
-      if (isFlashing) {
-        strobeMat.emissiveIntensity = 12.5;
-        strobeLight.intensity = 4.2;
-      } else {
-        strobeMat.emissiveIntensity = 0.18;
-        strobeLight.intensity = 0.0;
       }
     }
   };

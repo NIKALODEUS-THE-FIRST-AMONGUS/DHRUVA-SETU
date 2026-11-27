@@ -28,10 +28,10 @@
 
 ## 🛠️ Technology Stack
 
-- **Framework**: React 18, Vite
-- **3D Engine**: React Three Fiber (`@react-three/fiber`), Three.js (`three`), `@react-three/drei`
-- **UI & HUD**: Tailwind CSS, Framer Motion, Lucide React
-- **Physics Simulation**: Custom Gerstner Wave & Polar Brine Fluid Mechanics Shader
+- **Framework**: React 18, Vite 5
+- **3D engine**: Three.js (r165), used directly; GSAP for camera moves
+- **Interface**: plain CSS (one stylesheet), Lucide icons, Chart.js
+- **Sea and ice**: shaders written for this project (see "How the picture is made" below)
 
 ---
 
@@ -67,3 +67,38 @@ Simply open `index.html` directly in any modern WebGL-supported browser (Chrome,
 - **Live 1 Hz Telemetry Stream**: Displays real-time System Voltage, SST Temperature, Salinity PSU, and TinyML health status.
 - **View Modes**: Switch between `NORMAL`, `X-RAY VIEW`, and `POLAR BLIZZARD` modes.
 - **CAD Architecture Blueprint**: Click `CAD BLUEPRINT` in the HUD to view comprehensive engineering schematics and subsystem breakdowns.
+
+---
+
+## 🎬 How the picture is made (branch `cinematic-overhaul`)
+
+Everything in the scene is drawn at one scale, set by the hull: **128 mm to the unit**, so the Ø320 mm
+ice belt has a radius of 1.25 units and one metre is 7.8125 units. Depth is not compressed: with 40 m
+of line out the pod is 312 units below the buoy, and the camera follows it down.
+
+| What | File | How |
+| :--- | :--- | :--- |
+| Scene of the visit | `src/components/3d/scenePresets.js` | Every visit draws one seed. From the seed and the season come the height and bearing of the sun, haze, cloud, sea state, ice cover and snow. `?seed=` and `?season=` in the address repeat a scene. There is no button to draw another: a scene comes with the visit, as weather does. |
+| Sky | `src/components/3d/SkyVFX.js` | One dome: gradient, sun, cloud, stars, aurora. The same sky lights the hull and the ice by reflection and is what the sea mirrors. |
+| Sea | `src/components/3d/OceanVFX.js` | One table of waves moves the mesh, lights it, and is sampled by the processor, so the hull and the ice sit on the water that is drawn. The mesh is a disc of rings that reaches the horizon. |
+| Sea ice | `src/components/3d/SeaIceFloesVFX.js` | Brash, pancake ice and floes as instances. The graphics chip floats them on the same waves, carries them with the current, wraps the field round the camera and steers them round the hull. |
+| Icebergs | `src/components/3d/GlacierIceVFX.js` | Blocks that have broken, tilted and frozen together; all welded into one mesh. |
+| Buoy | `src/components/3d/DhruvaHullVFX.js` | Hull **DHRUVA-H2.3** from the sizes of its Fusion model: keel can Ø220, 25° cone, Ø320 ice belt, conical lid with twelve M4 screws, two solar panels, antenna cap, cradle tube, ring keel on four M8 rods. |
+| Pod and tether | `src/components/3d/CTDSondeVFX.js` | The Ø60 × 220 mm pod that parks in the cradle tube, on a tether of 33 points. |
+| Seals | `src/components/3d/BiologgerSealVFX.js` | Weddell seals at their true size (2.8 m), each one skin over a bending spine. |
+| Snow, marine snow | `AtmosphereVFX.js`, `UnderwaterVFX.js` | Moved by the graphics chip; drawn as the streak a flake leaves while the shutter is open. |
+| Finish | `src/components/3d/PostProcessingVFX.js` | One pass straight to the screen. Vignette and grain are CSS layers. If the machine cannot hold the pace, fewer pixels are drawn, not fewer frames. |
+
+The electronics of view 4 and the texts of the information cards and of the slide show are those of
+the original entry; they are shown on an inspection table, outside the hull.
+
+### Checking a build
+
+```bash
+npm run build
+node scripts/smoke.mjs          # walks through the simulator; fails if the page reports an error
+node scripts/review.mjs after --query "seed=100010&season=summer" --views wide,buoy,top,keel,pod,seal
+```
+
+`scripts/review.mjs` photographs views and reports frames per second, the time the processor spends
+on a frame and the time the graphics chip spends on it. Pictures go to `scripts/shots/` (not in Git).
