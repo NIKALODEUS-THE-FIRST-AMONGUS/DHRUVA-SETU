@@ -91,6 +91,8 @@ board; they are replaced by hand.
 npm run build
 node scripts/smoke.mjs
 node scripts/review.mjs after --query "seed=100010&season=summer" --views wide,buoy,top,inside,keel,pod,seal,hull
+node scripts/compare.mjs --ratio 1.25
+node scripts/adapt-model.mjs
 ```
 
 `scripts/smoke.mjs` walks through the simulator as a visitor would, then measures the two strips at
@@ -99,6 +101,11 @@ not do what it should, or if anything in the strips overlaps or runs off the edg
 `scripts/review.mjs` photographs views and parts and reports frames per second, the time the processor
 spends on a frame and the time the graphics chip spends on it. Pictures go to `scripts/shots/`
 (not in Git).
+`scripts/compare.mjs` times the frames of the built copy and of the published simulator in turns
+within the same minute. A frame rate measured alone says little on a small machine: whatever else
+uses the graphics chip at that moment moves it by a factor of two.
+`scripts/adapt-model.mjs` runs the rule that decides how many pixels are drawn against models of
+seven machines, without a browser, and fails if one of them ends at the wrong share.
 
 ## Built with
 
