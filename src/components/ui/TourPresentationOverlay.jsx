@@ -55,7 +55,7 @@ export default function TourPresentationOverlay({
   // Auto-cycle corner when slide changes to keep 3D simulation visible
   useEffect(() => {
     // 4 corners: 0: Bottom-Left, 1: Bottom-Right, 2: Top-Right, 3: Top-Left
-    setCornerIndex((currentSlideIndex * 3 + 1) % 4);
+    setCornerIndex(currentSlide.corner ?? (currentSlideIndex * 3 + 1) % 4);
   }, [currentSlideIndex]);
 
   const cornerStyles = [

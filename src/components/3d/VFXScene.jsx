@@ -1052,8 +1052,9 @@ export default function VFXScene({
       // opened up, on the bench, or when a part is picked and the rest turns to glass.
       const hullOpen = isPartB || elements.explodedFactor > 0.01 || elements.benchFactor > 0.01 || elements.pickFactor > 0.01 || !!selectedPartIdRef.current;
       buoy.setInsideVisible(hullOpen);
-      // Closed, the hull hides a generous hole in the sea; open, the water has to stop at its wall.
-      ocean.material.uniforms.u_hullHole.value = hullOpen ? 0.94 : 0.8;
+      // Closed, the hull hides a generous hole in the sea; open, the water has to stop inside the
+      // thickness of its wall, which is 4.4 mm of the 153 mm radius there.
+      ocean.material.uniforms.u_hullHole.value = hullOpen ? 0.985 : 0.8;
 
       controls.update();
       if (pick.active && !pick.flying) {

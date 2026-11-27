@@ -7540,6 +7540,17 @@ canvas,
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
+/* The card of a part takes this place while it is open. */
+.current-drift-hud.part-inspecting {
+  display: none;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .current-drift-hud {
+    top: calc(var(--strip-height) + 6px) !important;
+  }
+}
+
 .current-readout-eyebrow {
   font-family: var(--font-body);
   font-size: 9.5px;

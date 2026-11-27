@@ -4,7 +4,8 @@ import { Compass, CircleDot, Cpu, Waves, Snowflake, Eye, ClipboardCheck } from '
  * The slide show: seven slides of twenty seconds.
  *
  * Each slide says where the lens goes and what the scene is set to (`view`, `place`, `season`,
- * `cast`), and carries its words. The words follow the project file of the team: what is designed is
+ * `cast`), may name the corner its card stands in (`corner`: 0 lower left, 1 lower right, 2 upper
+ * right, 3 upper left), and carries its words. The words follow the project file of the team: what is designed is
  * called designed, what is an idea is called an idea, and nothing is said to be built or measured.
  */
 export const SLIDE_SECONDS = 20;
@@ -80,6 +81,8 @@ export const SLIDES = [
     view: 'ctd',
     season: 'summer',
     cast: true,
+    // Lower left: the pod carries its own label on its right.
+    corner: 0,
     desc: 'A sealed pod with its own battery and memory goes down on a 0.8 mm line that carries load only. It logs by itself and hands its data over by radio once it is back in its dry tube. No wire, no slip ring, no wet plug.',
     points: [
       'A worm gear holds the pod with the power off: nothing draws current between casts.',
