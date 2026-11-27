@@ -1,7 +1,8 @@
-
-/* Dhruva Setu — Studio-Grade Polar Mission Interface */
-
-/* Slide Show Mobile Enhancements (Default Desktop Hidden) */
+/* Dhruva Setu: the stylesheet of the simulator, in two parts.
+   First part: the page, the stage of the picture, the two strips, the card of a part, the guide
+   and "What this is", as a desk shows them, and how the strips give way in a narrower window.
+   Second part: what else stands on every screen, and the arrangements for screens that are
+   touched. */
 
 :root {
   /* How narrow headings are drawn: Archivo has a width axis, so no second display face is needed. */
@@ -61,14 +62,6 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 400;
 }
 
-/* ── Precision Engineering Subheadings & Technical Badges ── */
-
-/* ── Typography & Readout Utilities ── */
-
-/* ── Color Palette ── */
-
-/* ── Glassmorphism Surface Base ── */
-
 /* ── App Viewport Layout ── */
 .app-container {
   position: relative;
@@ -91,79 +84,7 @@ h1, h2, h3, h4, h5, h6 {
   pointer-events: auto;
 }
 
-/* ════════════════════════════════════════════════
-   TOP BAR HEADER — Clean, Unified, Integrated
-   ════════════════════════════════════════════════ */
-
-/* Integrated Region Switcher Dropdown */
-
-/* TopBar Polar Seasons & Climate Switcher */
-
-/* Right Actions Group */
-
-/* Phase 6B: TopBar Thermal Chip */
-
-/* 4-Bar Mini RF Signal Meter */
-
-/* ════════════════════════════════════════════════
-   UNIFIED BOTTOM CONTROL DECK — Icon-First & Clean
-   ════════════════════════════════════════════════ */
-
-/* Tour Mode: collapsed & faded to 30% opacity */
-
-/* ── 1. Collapsed Slim Bar (Default, max-height: 56px) ── */
-
-/* Left: 3 Read-only Telemetry Chips (visually distinct, no hover affordance) */
-
-/* Center: Navigation Cluster (Prev / Current Cam / Next / Lock) */
-
-/* Lock Camera Button */
-
-/* Right: Expand / Collapse Toggle */
-
-/* ── 2. Expanded Bottom Sheet (Capped at 220px, <= 25% viewport height) ── */
-
-/* Desktop sizing: never more than 25% of viewport height (capped at 220px) */
-
-/* ── 3. Camera Groups (SURFACE, SUBSEA, BIOLOGGER) ── */
-
-/* Camera Card */
-
-/* Active Camera: Accent border + filled icon */
-
-/* Focus Visible Accessibility */
-
-/* Reduced Motion Accessibility */
-
-/* ── 8. Mobile Breakpoint (390x844): max 45% height, 2x2 grid, targets >= 44px ── */
-
-/* Expanded Card Container */
-
-/* ── TAB 1: WINCH CONTROLS ── */
-
-/* ── TAB 2: CTD SONDE READOUTS ── */
-
-/* ── Space-Saving CTD Hydrographic Graph Module ── */
-
-/* ── Live Seal Telemetry Packet Terminal ── */
-
-/* ── TAB 3: WEDDELL SEAL ── */
-
-/* Sonar Radar Card */
-
-/* LoRa CSS Spectrum Waterfall */
-
-/* ── TAB 4: CAMERA & SEQUENTIAL OPTICAL ZOOM ── */
-
-/* ── Nodal Centre Hardware Bench Card ── */
-
-/* ════════════════════════════════════════════════
-   SETTINGS & HARDWARE SUBSYSTEMS DRAWER
-   ════════════════════════════════════════════════ */
-
-/* ════════════════════════════════════════════════
-   ENGINEERING SPEC MODAL
-   ════════════════════════════════════════════════ */
+/* The dark veil behind the card that says what this is. */
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -177,136 +98,12 @@ h1, h2, h3, h4, h5, h6 {
   justify-content: center;
 }
 
-/* Pulse animation utility */
-
-/* ── 60-Second Grand Finale Mission Tour UI ── */
-
-/* ── Live Sonde Chase Cam Controls ── */
-
-/* ── Nodal Centre Hardware Testbench Card ── */
-
-/* ── Gold Medal Easter Egg Modal ── */
-
-/* ════════════════════════════════════════════════
-   3D SUBSYSTEM FLOATING INSPECTOR (Non-blocking)
-   ════════════════════════════════════════════════ */
-
-/* Commercial Unit BOM Cost in INR (incl. 18% GST) */
-
-/* Solar Harvest & Power Loss Breakdown Card */
-
-/* ════════════════════════════════════════════════
-   3D HOVER INTERACTIVE TAG
-   ════════════════════════════════════════════════ */
-
-/* ════════════════════════════════════════════════
-   BOTTOM DECK BEAUTIFUL HOVER POPUP
-   ════════════════════════════════════════════════ */
-
-/* ════════════════════════════════════════════════
-   SMOOTH HOVER OVAL-SHAPED CAMERA CAPSULE & OPTIONS
-   ════════════════════════════════════════════════ */
-
-/* Floating Oval Camera Capsule */
-
-/* Invisible bridge so mouse moving between tab icon and capsule never loses hover */
-
-/* Oval-Shaped Camera Trigger Button: displays options on click */
-
-/* Options Drawer inside the oval camera capsule */
-
-/* Expanded Camera Tab Unified Oval Ribbon */
-
-/* ═══════════════════════════════════════════════════════════════════════
-   PROBLEM 1 & 6: EQUALLY SPACED CAMERA CARDS & TEXT OVERFLOW PROTECTION
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════════════════════════════════
-   PROBLEM 2: UNIFIED CONTROL DECK COMPACTNESS & CROSS-DEVICE RESPONSIVENESS
-   ═══════════════════════════════════════════════════════════════════════ */
-/* Retained subsystem bench card styles */
-
-/* Tablet & Mobile Breakpoints for Problem 2 */
-
-/* ═══════════════════════════════════════════════════════════════════════
-   PROBLEM 4: STUDENT REFUNDABLE BOM ALLOCATION WARNINGS (< ₹20K INR)
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════════════════════════════════
-   PROBLEM 5: CURSIVE BODY FONT (.cursive-body)
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════════════════════════════════
-   PROBLEM 7: 120-SECOND EXECUTIVE TOUR PRESENTATION MODE (MS PPT STYLE)
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* Floating Slide Presentation Card */
-
-/* ═══════════════════════════════════════════════════════════════════════
-   PROBLEM 9: PREFERENCES DEFAULT MODE & FACTORY CALIBRATION BUTTON
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════════════════════════════════
-   ADDITION ONE: TOP BAR TEAM SIH-26065 BUTTON & DETAILS MODAL
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* ════════════════════════════════════════════════════════════════════════
-   TYPOGRAPHY SYSTEM (Archivo and JetBrains Mono)
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* ════════════════════════════════════════════════════════════════════════
-   TOP BAR ARCHITECTURAL STRUCTURE & PREFERENCE CONTROLS (Problems 9 & 10)
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* ════════════════════════════════════════════════════════════════════════
-   PRESENTATION SLIDE SHOW HUD (Problems 1, 2, 3)
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* ════════════════════════════════════════════════════════════════════════
-   STICKY HEADER & SUB-INSPECTOR CONTAINER (Problem 11)
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* Team Modal Footer Layout (Fixes button overlap in Problem 4) */
-
-/* Typography of the slide show */
-
-/* Default visibility for responsive utility spans */
-
-/* ════════════════════════════════════════════════════════════════════════
-   COMPREHENSIVE MOBILE & TABLET RESPONSIVE SYSTEM
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* ── Narrow Mobile (≤ 450px) ── */
-
-/* ════════════════════════════════════════════════════════════════════════
-   INTERACTIVE ONBOARDING TUTORIAL & WELCOME INVITE SYSTEM
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* ── Live Simulation Tutorial HUD Overlay ── */
-
-/* ── Simulation Tutorial Finale & Slide Show Transition ── */
-
-/* Mobile Simulation HUD Adjustments */
-
-/* ════════════════════════════════════════════════════════════════════════
-   MOBILE TOUCH & DRIFT HUD RESPONSIVE POLISH
-   ════════════════════════════════════════════════════════════════════════ */
+/* A finger on the picture turns the view: the browser keeps its own gestures out of it. */
 canvas,
 .app-container {
   touch-action: none;
   -webkit-touch-callout: none;
 }
-
-/* Base Styles for Current Readout HUD */
-
-/* Mobile responsive adjustments */
-
-/* ════════════════════════════════════════════════════════════════════════
-   BASE STYLES FOR TEAM DETAILS MODAL CARDS
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* Landscape Phone Viewports (e.g. 844x390, iPhone landscape) */
-
 
 /* ══════════════════════════════════════════════════════════════════════════
    The 3D stage and its lens
@@ -928,12 +725,7 @@ canvas,
   border-color: rgba(240, 179, 95, 0.5);
 }
 
-/* ── The card of the current, under the top strip ──────────────────────── */
-
-/* The card of a part takes this place while it is open. */
-
-/* Things that stood under the old floating bar now stand under the strip. */
-
+/* The small word before a reading in the top strip ("Air", "Inside"). */
 .tb-label {
   font-size: 9.5px;
   font-weight: 600;
@@ -1429,8 +1221,6 @@ canvas,
   font-size: 12px;
   color: var(--text-faint);
 }
-
-/* ── The slide show and the settings: spacing and type brought in line with the strips ── */
 
 /* ── Narrower screens ──────────────────────────────────────────────────────
    What leaves the two strips as the window narrows, least needed first. The widths were added up
