@@ -56,7 +56,7 @@ a radius of 1.25 units and one metre is 7.8125 units. Depth is not compressed.
 | :--- | :--- | :--- |
 | Printed parts | `src/components/3d/cad/` | Written by `scripts/import-cad.mjs` from the print packs of the hull and of the winch: welded meshes, 16 bits to a coordinate. `cadGeometry.js` turns them into geometry with smooth faces and sharp edges. |
 | Hull, winch, keel | `src/components/3d/DhruvaHullVFX.js` | Hangs the printed parts where the model has them and adds what is bought or cut: screws, valve and vent, ring keel and rods, cells, gear motor, line on the drum. |
-| Carrier board | `src/components/3d/CarrierBoardVFX.js` | The blade: printed tray, the board with KiCad's two pictures on its faces, every part of the front at its place (`cad/carrierRevC.js`), and the boards that plug into the sockets. |
+| Carrier board | `src/components/3d/CarrierBoardVFX.js` | The blade: printed tray, the board with KiCad's two pictures on its faces, every part of the front at its place (`cad/carrierRevC.js`), and the boards that plug into the sockets. The ESP32-S3 board and the NUCLEO-L432KC have the outlines their makers publish (Espressif's drawing of the DevKitC-1; figure 5 of ST's manual UM1956). |
 | Buoy | `src/components/3d/AutonomousBuoyVFX.js` | Moves the hull on the water (heave near one second, roll near two) and opens it up. The buoy drifts: there is no mooring. |
 | Pod and line | `src/components/3d/CTDSondeVFX.js` | The Ø60 × 220 mm pod on a 0.8 mm line of 33 points. While any of it is in the tube, the tube holds it on the axis of the hull. |
 | Scene of the visit | `src/components/3d/scenePresets.js` | One seed gives sun, haze, cloud, sea state, ice cover, snow, air temperature and wind, each within what the season can show at 68° south, and from them the state of the buoy. |
@@ -64,7 +64,7 @@ a radius of 1.25 units and one metre is 7.8125 units. Depth is not compressed.
 | Sea | `src/components/3d/OceanVFX.js` | One table of waves moves the mesh, lights it, and is sampled by the processor, so the hull and the ice sit on the water that is drawn. |
 | Sea ice, icebergs | `SeaIceFloesVFX.js`, `GlacierIceVFX.js` | Floes as instances floated by the graphics chip on the same waves; icebergs welded into one mesh. |
 | Seals | `src/components/3d/BiologgerSealVFX.js` | Weddell seals at their true size (2.8 m), each one skin over a bending spine. |
-| Finish | `src/components/3d/PostProcessingVFX.js` | One pass straight to the screen. If the machine cannot hold the pace, fewer pixels are drawn, not fewer frames. |
+| Finish | `src/components/3d/PostProcessingVFX.js` | One pass straight to the screen. If the machine cannot hold the pace, fewer pixels are drawn, not fewer frames: into a corner of the same drawing buffer, which the page enlarges, so that a change costs no pause. |
 
 ### Where the words come from
 
