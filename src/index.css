@@ -2201,6 +2201,9 @@ aside.set:not(.sheet) .set-head { padding: 12px 12px 10px 16px; border-bottom: 1
   font-size: 13.5px;
 }
 
+/* The strip of views has a frame around its buttons: a pixel more above and below, so that the
+   buttons inside it have the full height themselves. */
+[data-touch="true"] .deck-strip { height: calc(var(--hit) + 2px); }
 [data-touch="true"] .deck .deck-step { width: var(--hit); }
 [data-touch="true"] .deck .deck-cam { min-width: var(--hit); justify-content: center; padding: 0 13px; font-size: 13.5px; }
 [data-touch="true"] .deck .deck-action { min-width: var(--hit); padding: 0 14px; }
