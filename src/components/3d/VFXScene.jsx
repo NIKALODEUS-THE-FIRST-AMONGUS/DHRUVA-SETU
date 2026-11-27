@@ -559,7 +559,9 @@ export default function VFXScene({
 
     const onPointerMove = (e) => {
       if (!renderer || !camera || isTransitioningRef.current) return;
-      const rect = renderer.domElement.getBoundingClientRect();
+      // The frame, not the canvas: on a slow machine the canvas is enlarged past the frame
+      // (PostProcessingVFX.js).
+      const rect = container.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
@@ -619,7 +621,9 @@ export default function VFXScene({
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (dist > 8) return; // User was dragging/orbiting the scene
 
-      const rect = renderer.domElement.getBoundingClientRect();
+      // The frame, not the canvas: on a slow machine the canvas is enlarged past the frame
+      // (PostProcessingVFX.js).
+      const rect = container.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 

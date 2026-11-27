@@ -26,7 +26,7 @@ const VERTEX = /* glsl */ `
   uniform float u_size;    // radius of a flake in scene units
   uniform float u_rate;    // share of the flakes that are falling
   uniform float u_shutter; // seconds the shutter stays open
-  uniform vec2 u_viewport; // drawing buffer, pixels
+  uniform vec2 u_viewport; // the drawn picture, pixels
   varying vec2 vCorner;
   varying float vAlpha;
   varying float vStretch;
@@ -169,7 +169,7 @@ export function createAtmosphere() {
   let targetRate = 0;
   let lastTime = null;
   let sceneSet = false;
-  const bufferSize = new THREE.Vector2();
+  const drawn = new THREE.Vector4();
 
   return {
     group,
@@ -215,8 +215,10 @@ export function createAtmosphere() {
       snow.visible = rate > 0.004;
       geometry.instanceCount = snow.visible ? Math.min(FLAKES, Math.ceil(FLAKES * rate) + 1) : 0;
       if (renderer) {
-        renderer.getDrawingBufferSize(bufferSize);
-        uniforms.u_viewport.value.copy(bufferSize);
+        // The part of the drawing buffer that is drawn: on a slow machine a share of it only
+        // (PostProcessingVFX.js).
+        renderer.getViewport(drawn);
+        uniforms.u_viewport.value.set(drawn.z, drawn.w).multiplyScalar(renderer.getPixelRatio());
       }
     },
 

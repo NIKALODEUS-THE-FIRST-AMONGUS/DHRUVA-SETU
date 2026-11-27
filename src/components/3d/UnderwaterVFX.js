@@ -107,7 +107,7 @@ export function createUnderwaterVFX() {
   specks.renderOrder = 15;
   group.add(specks);
 
-  const size = new THREE.Vector2();
+  const drawn = new THREE.Vector4();
 
   return {
     group,
@@ -135,8 +135,9 @@ export function createUnderwaterVFX() {
       }
       carried.y -= 0.12 * step;
       if (renderer) {
-        renderer.getDrawingBufferSize(size);
-        uniforms.u_pixels.value = size.y;
+        // Height of the drawn picture: on a slow machine a share of the buffer only.
+        renderer.getViewport(drawn);
+        uniforms.u_pixels.value = drawn.w * renderer.getPixelRatio();
       }
     },
 

@@ -57,31 +57,59 @@ export function setupPostProcessing(renderer, scene, camera) {
   let toneMappingGain = 1.0;
   let underwater = 0;
 
-  // Share of the tier's pixels that is drawn. It goes down when the machine has been slow for a
-  // second and a half, and is tried one step up again after a calm spell; an attempt that fails
-  // doubles the wait before the next one, so the picture does not pump between two sizes.
+  // Share of the tier's pixels that is drawn, counted along one side. It goes down step by step
+  // while the machine is slow, and is tried one step up again after a calm spell; an attempt that
+  // fails doubles the wait before the next one, so the picture does not pump between two sizes.
   const LEAST_SHARE = 0.7;
+  const FIRST_HOLD = 1800;
   let drawShare = 1.0;
   let slowFrames = 0;
   let calmFrames = 0;
   let framesSinceRaise = 100000;
   let calmNeeded = 300;
   let frameAverage = 16.7;
-  // After a step down: what the frame time was before it, and when to judge whether it helped.
-  let averageBeforeStep = 0;
+  // A descent: steps down, one a second, while the machine stays slow. What the frame time and
+  // the share were before it, and when to judge whether it helped.
+  let descending = false;
+  let averageBeforeDescent = 0;
+  let shareBeforeDescent = 1.0;
   let judgeIn = 0;
+  // After a step down that did not help: how long to leave the size alone. Doubled every time.
   let holdFrames = 0;
+  let holdNeeded = FIRST_HOLD;
+  const pictureSize = new THREE.Vector2();
 
+  // A smaller share is drawn into the lower left corner of the same drawing buffer, and the canvas
+  // is enlarged by CSS until that corner fills the frame. The buffer itself keeps its size: giving
+  // the canvas a new one makes the browser wait for the graphics chip, a pause of 0.1 to 0.2 s
+  // that one can see (measured, 27 Nov 2026).
+  function applyShare() {
+    const ratio = renderer.getPixelRatio();
+    renderer.getSize(pictureSize);
+    const full = drawShare > 0.999;
+    const drawnWidth = full ? pictureSize.x * ratio : Math.round(pictureSize.x * ratio * drawShare);
+    const drawnHeight = full ? pictureSize.y * ratio : Math.round(pictureSize.y * ratio * drawShare);
+    renderer.setViewport(0, 0, drawnWidth / ratio, drawnHeight / ratio);
+    renderer.setScissor(0, 0, drawnWidth / ratio, drawnHeight / ratio);
+    renderer.setScissorTest(!full);
+    const canvas = renderer.domElement;
+    canvas.style.transformOrigin = '0 100%';
+    // One pixel more than an exact fit: the outermost row and column would otherwise be blended
+    // with the undrawn buffer beside them and show as a faint dark line at the top and the right.
+    canvas.style.transform = full
+      ? ''
+      : `scale(${canvas.width / (drawnWidth - 1)}, ${canvas.height / (drawnHeight - 1)})`;
+  }
+
+  // The pixel ratio follows the tier and the screen. It changes the drawing buffer, so it is set
+  // only when it really differs.
   function applyPixelRatio() {
     const limit = PIXEL_RATIO_LIMIT[tier] || PIXEL_RATIO_LIMIT.high;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit) * drawShare);
+    const ratio = Math.min(window.devicePixelRatio || 1, limit);
+    if (Math.abs(renderer.getPixelRatio() - ratio) > 0.001) renderer.setPixelRatio(ratio);
+    applyShare();
   }
   applyPixelRatio();
-
-  function resizeToCanvas() {
-    const size = renderer.getSize(new THREE.Vector2());
-    renderer.setSize(size.x, size.y);
-  }
 
   function applyExposure() {
     renderer.toneMappingExposure = sceneExposure * toneMappingGain;
@@ -135,58 +163,92 @@ export function setupPostProcessing(renderer, scene, camera) {
       slowFrames = 0;
       calmFrames = 0;
       calmNeeded = 300;
+      descending = false;
+      judgeIn = 0;
+      holdFrames = 0;
+      holdNeeded = FIRST_HOLD;
       applyPixelRatio();
-      resizeToCanvas();
     },
 
     /** Called every frame with the time the last frame took, in milliseconds. */
     adapt: (frameMs) => {
       frameAverage += (Math.min(frameMs, 100) - frameAverage) * 0.05;
       framesSinceRaise++;
-      if (frameAverage > 21) {
-        slowFrames++;
+      const slow = frameAverage > 21;
+      if (slow) {
+        slowFrames = Math.min(slowFrames + 1, 120);
         calmFrames = 0;
       } else {
         slowFrames = Math.max(0, slowFrames - 2);
         calmFrames = frameAverage < 17.6 ? calmFrames + 1 : 0;
       }
-
       if (holdFrames > 0) holdFrames--;
+
+      // A descent has done its work as soon as the pace is back.
+      if (descending && !slow && slowFrames === 0) {
+        descending = false;
+        judgeIn = 0;
+        holdNeeded = FIRST_HOLD;
+      }
+
+      // Otherwise it is judged as a whole at the least share. A screen shows a frame only on its
+      // own beat, so one step often changes nothing one can measure while the next one doubles the
+      // pace: a single step says little.
       if (judgeIn > 0) {
         judgeIn--;
-        if (judgeIn === 0 && frameAverage > averageBeforeStep - 1.5) {
-          // Fewer pixels did not make it faster: the pixels were not what was slow (a busy
-          // machine, another program on the graphics chip). Give them back and leave it be.
-          drawShare = Math.min(1, drawShare + 0.1);
-          holdFrames = 1800;
-          slowFrames = 0;
-          applyPixelRatio();
-          resizeToCanvas();
-          return;
+        if (judgeIn === 0 && descending) {
+          descending = false;
+          if (frameAverage > averageBeforeDescent - 1.5) {
+            // Fewer pixels did not make it faster: the pixels were not what was slow (a busy
+            // machine, another program on the graphics chip). Give them back and leave it be,
+            // for twice as long every time this happens.
+            drawShare = shareBeforeDescent;
+            holdFrames = holdNeeded;
+            holdNeeded = Math.min(holdNeeded * 2, 28800);
+            slowFrames = 0;
+            applyShare();
+            return;
+          }
+          holdNeeded = FIRST_HOLD;
         }
       }
 
-      if (slowFrames > 90 && drawShare > LEAST_SHARE + 0.01 && holdFrames === 0 && judgeIn === 0) {
-        // Slow right after a step up: that step was too much, wait longer before trying it again.
-        if (framesSinceRaise < 300) calmNeeded = Math.min(calmNeeded * 2, 7200);
-        averageBeforeStep = frameAverage;
-        judgeIn = 150;
+      // Slow right after a step up: that step was too much. It is taken back within the second,
+      // and the wait before the next try is doubled.
+      const justRaised = framesSinceRaise < 300;
+      if (slow && slowFrames > (justRaised ? 20 : 90) && drawShare > LEAST_SHARE + 0.01 && holdFrames === 0 && judgeIn === 0) {
+        if (justRaised) {
+          calmNeeded = Math.min(calmNeeded * 2, 18000);
+          framesSinceRaise = 100000;
+        }
+        if (!descending) {
+          descending = true;
+          averageBeforeDescent = frameAverage;
+          shareBeforeDescent = drawShare;
+        }
         drawShare = Math.max(LEAST_SHARE, drawShare - 0.1);
-        slowFrames = 0;
+        // The next step follows after another second of slow frames.
+        slowFrames = 30;
         calmFrames = 0;
-        applyPixelRatio();
-        resizeToCanvas();
+        if (drawShare <= LEAST_SHARE + 0.01) judgeIn = 150;
+        applyShare();
       } else if (calmFrames > calmNeeded && drawShare < 0.999) {
         drawShare = Math.min(1, drawShare + 0.1);
         calmFrames = 0;
         slowFrames = 0;
         framesSinceRaise = 0;
-        applyPixelRatio();
-        resizeToCanvas();
+        applyShare();
       }
     },
 
     getDrawShare: () => drawShare,
+    /** For a check of the picture at a given share; the adaptation takes over again afterwards. */
+    setDrawShare: (share) => {
+      drawShare = THREE.MathUtils.clamp(share, LEAST_SHARE, 1);
+      descending = false;
+      judgeIn = 0;
+      applyShare();
+    },
     getFrameAverage: () => frameAverage,
 
     getQualityTier: () => tier,
