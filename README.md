@@ -14,8 +14,8 @@ design. No hardware has been built or tested.
 
 The video of the entry, which shows the first concept: <https://youtu.be/iSF5zRWMjkU>
 
-> Branch `main` is the simulator as it was entered, and it is what <https://dhruva-setu.vercel.app>
-> serves. Branch `cinematic-overhaul` is the rebuilt simulator described here.
+> <https://dhruva-setu.vercel.app> serves branch `main`, which is the rebuilt simulator described
+> here. The simulator as it was entered is commit `edf9a35`.
 
 ## Running it
 
